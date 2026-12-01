@@ -1,0 +1,116 @@
+# THE WATCHDOG — it finds problems and FILES THEM, without anyone asking.
+#
+# Three failures in this project's history were invisible for weeks, and the
+# reason each time was the same: the signal existed and nobody was looking.
+#   - the CI gate was red from the day it was added (3 days, 2 pushes)
+#   - every deployment failed for TWO MONTHS on one bad vercel.json key, while
+#     the site quietly served 11 September code
+#   - the Stripe webhook returned 500 on 29 live payments before Stripe emailed
+#
+# A green test suite is not a monitored system. This runs on a schedule, checks
+# the things that go wrong silently, and OPENS A GITHUB ISSUE when one does —
+# updating the existing issue rather than filing a duplicate every night.
+name: watchdog
+on:
+  schedule:
+    # 06:12 UTC — off the hour, because schedulers queue on :00.
+    - cron: "12 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      findings: ${{ steps.collect.outputs.findings }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+
+      - id: collect
+        # Each check appends one line to $FINDINGS. The step itself never fails:
+        # its job is to REPORT, and a watchdog that dies on the first problem
+        # tells you about one thing when three are wrong.
+        run: |
+          set +e
+          FINDINGS=""
+          add() { FINDINGS="${FINDINGS}- $1"$'\n'; }
+
+          npm run typecheck > tc.log 2>&1       || add "**Type check fails.** \`$(tail -3 tc.log | tr '\n' ' ')\`"
+          npm test > suite.log 2>&1             || add "**Test suite fails.** \`$(grep -E 'FAIL|assertions' suite.log | tail -3 | tr '\n' ' ')\`"
+          npm audit --audit-level=high > audit.log 2>&1 || add "**Dependency vulnerability at HIGH or above.** \`$(grep -E 'severity|vulnerabilit' audit.log | head -3 | tr '\n' ' ')\`"
+
+          # Is the deployed site actually alive, and is its database reachable?
+          # This is the check that would have caught two months of failed
+          # deployments, and it costs one HTTP request.
+          HEALTH=$(curl -s --max-time 25 https://www.joshrix.com/api/health)
+          if [ -z "$HEALTH" ]; then
+            add "**joshrix.com/api/health returned nothing.** The site may be down."
+          else
+            echo "$HEALTH" | grep -q '"ok":true'                 || add "**Health reports not ok.** \`$(echo "$HEALTH" | head -c 300)\`"
+            echo "$HEALTH" | grep -q '"reachable":true'           || add "**The database is not reachable from production.** \`$(echo "$HEALTH" | head -c 300)\`"
+            DEPLOYED=$(echo "$HEALTH" | grep -oE '"build":"[^"]+"' | cut -d'"' -f4)
+            HEAD_SHA=$(git rev-parse --short HEAD)
+            case "$HEAD_SHA" in
+              "$DEPLOYED"*) : ;;
+              *) add "**The deployed build is not the current commit.** Deployed \`$DEPLOYED\`, HEAD \`$HEAD_SHA\` — a deployment is probably failing." ;;
+            esac
+          fi
+
+          {
+            echo "findings<<__EOF__"
+            printf '%s' "$FINDINGS"
+            echo "__EOF__"
+          } >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Open or update the issue
+        if: steps.collect.outputs.findings != ''
+        uses: actions/github-script@v7
+        env:
+          FINDINGS: ${{ steps.collect.outputs.findings }}
+        with:
+          script: |
+            const title = "watchdog: automated checks are failing";
+            const body = [
+              "The scheduled watchdog found problems. Each line is one failing check.",
+              "",
+              process.env.FINDINGS,
+              "",
+              `Run: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+              "",
+              "_This issue is updated by the watchdog rather than duplicated. It closes itself when every check passes again._",
+            ].join("\n");
+            const { data: open } = await github.rest.issues.listForRepo({
+              ...context.repo, state: "open", labels: "watchdog", per_page: 10,
+            });
+            if (open.length) {
+              await github.rest.issues.update({ ...context.repo, issue_number: open[0].number, body });
+              await github.rest.issues.createComment({ ...context.repo, issue_number: open[0].number,
+                body: "Still failing as of this run.\n\n" + process.env.FINDINGS });
+            } else {
+              await github.rest.issues.create({ ...context.repo, title, body, labels: ["watchdog", "bug"] });
+            }
+
+      - name: Close the issue when everything passes
+        if: steps.collect.outputs.findings == ''
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { data: open } = await github.rest.issues.listForRepo({
+              ...context.repo, state: "open", labels: "watchdog", per_page: 10,
+            });
+            for (const issue of open) {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: issue.number,
+                body: "All watchdog checks pass again. Closing." });
+              await github.rest.issues.update({ ...context.repo, issue_number: issue.number, state: "closed" });
+            }

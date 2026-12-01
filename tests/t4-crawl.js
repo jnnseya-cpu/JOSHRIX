@@ -24,10 +24,33 @@ const srv=http.createServer((req,res)=>{
   const f=path.join(ROOT,p);
   if(fs.existsSync(f)&&fs.statSync(f).isFile()){
     const ct=p.endsWith('.html')?'text/html':p.endsWith('.js')?'text/javascript':p.endsWith('.css')?'text/css':p.endsWith('.json')?'application/json':'application/octet-stream';
-    res.writeHead(200,{'Content-Type':ct}); return res.end(fs.readFileSync(f));
+    /* THE PRODUCTION HEADERS, SERVED HERE TOO.
+     *
+     * A Content-Security-Policy that breaks the site is worse than none: the
+     * pages go blank and the only place it shows is production. So this server
+     * sends the SAME policy vercel.json sends, and any violation arrives as a
+     * console error on the page below, where this file already collects them.
+     * The CSP is therefore verified on all 33 pages on every run rather than
+     * being hoped about. */
+    res.writeHead(200,{'Content-Type':ct,'Content-Security-Policy':cspFor(p)}); return res.end(fs.readFileSync(f));
   }
   res.writeHead(404); res.end('404');
 });
+/* Read straight out of vercel.json so the test cannot drift from the deployment. */
+const VERCEL=JSON.parse(fs.readFileSync(path.join(path.dirname(ROOT),'vercel.json'),'utf8'));
+function cspFor(urlPath){
+  const isGame = /^\/(play\/|play3d|games\/)/.test(urlPath) || /^\/(play|play3d|game-html)\.html$/.test(urlPath);
+  for (const block of VERCEL.headers||[]) {
+    const src = block.source;
+    const matchesGame = src.startsWith('/play/')||src.startsWith('/games/')||src==='/play3d';
+    if (isGame !== matchesGame) continue;
+    const h=(block.headers||[]).find(x=>x.key==='Content-Security-Policy');
+    if (h) return h.value;
+  }
+  const h=((VERCEL.headers||[])[0]||{headers:[]}).headers.find(x=>x.key==='Content-Security-Policy');
+  return h?h.value:'';
+}
+
 const pages=fs.readdirSync(ROOT).filter(f=>f.endsWith('.html')).sort();
 srv.listen(8977, async()=>{
   const { findChromium } = await import('./_chromium.mjs');
@@ -38,9 +61,17 @@ srv.listen(8977, async()=>{
     // signed-in profile so gated pages render rather than bouncing
     await ctx.addInitScript(()=>{ try{ localStorage.setItem('jx.profile', JSON.stringify({displayName:'Audit Tester',handle:'audit',email:'audit@test.local',acu:2000})); }catch(e){} });
     const page=await ctx.newPage();
-    const errs=[], warns=[];
+    const errs=[], warns=[], csp=[];
     page.on('pageerror',e=>errs.push(String(e.message).slice(0,140)));
-    page.on('console',m=>{ if(m.type()==='error') errs.push('console: '+String(m.text()).slice(0,140)); });
+    /* A CSP violation is collected SEPARATELY from an ordinary JS error. The
+       production policy is served by this server, so a policy that blocks
+       something the site needs shows up here on all 33 pages instead of on
+       production. */
+    page.on('console',m=>{
+      const text=String(m.text());
+      if(/Content Security Policy|violates the following/i.test(text)){ csp.push(text.slice(0,180)); return; }
+      if(m.type()==='error') errs.push('console: '+text.slice(0,140));
+    });
     let status=null, redirected=null;
     try {
       const resp=await page.goto('http://127.0.0.1:8977/'+pg,{waitUntil:'domcontentloaded',timeout:20000});
@@ -98,13 +129,13 @@ srv.listen(8977, async()=>{
         return out.slice(0,6);
       });
 
-      results.push({pg,status,redirected,bodyLen,title:title.slice(0,45),h1,errs:[...new Set(errs)],invisible});
+      results.push({pg,status,redirected,bodyLen,title:title.slice(0,45),h1,errs:[...new Set(errs)],invisible,csp:[...new Set(csp)]});
     } catch(e) { results.push({pg,status:'LOAD FAIL',err:String(e.message).slice(0,90),errs}); }
     await ctx.close();
   }
   await b.close(); srv.close();
   console.log('\n== PHASE 3: PAGE CRAWL ('+pages.length+' pages, signed-in context) ==\n');
-  let clean=0, withErr=0, empty=0, invisibleTotal=0;
+  let clean=0, withErr=0, empty=0, invisibleTotal=0, cspTotal=0;
   for (const r of results) {
     const flags=[];
     if (r.status==='LOAD FAIL') flags.push('LOAD FAIL: '+r.err);
@@ -112,12 +143,14 @@ srv.listen(8977, async()=>{
     if (r.bodyLen!==undefined && r.bodyLen<150) { flags.push('THIN CONTENT ('+r.bodyLen+' chars)'); empty++; }
     if (r.errs && r.errs.length) { flags.push(r.errs.length+' JS error(s)'); withErr++; }
     if (r.invisible && r.invisible.length) { flags.push(r.invisible.length+' INVISIBLE text run(s)'); invisibleTotal+=r.invisible.length; }
+    if (r.csp && r.csp.length) { flags.push(r.csp.length+' CSP VIOLATION(S)'); cspTotal+=r.csp.length; }
     if (!flags.length) clean++;
     console.log(`  ${(flags.length?'⚠':'ok').padEnd(3)} ${r.pg.padEnd(20)} ${String(r.status).padEnd(4)} ${String(r.bodyLen??'').padStart(6)}ch  ${flags.join(' | ')||''}`);
     if (r.errs) r.errs.slice(0,2).forEach(e=>console.log(`        ↳ ${e}`));
     if (r.invisible) r.invisible.slice(0,3).forEach(v=>console.log(`        ↳ INVISIBLE <${v.tag}${v.cls?' class="'+v.cls+'"':''}> "${v.text}" — text ${v.fg} on background ${v.bg}`));
+    if (r.csp) r.csp.slice(0,3).forEach(c=>console.log(`        ↳ CSP ${c}`));
   }
-  console.log(`\n  ${clean}/${results.length} pages clean · ${withErr} with JS errors · ${empty} thin/empty · ${invisibleTotal} invisible text run(s)`);
+  console.log(`\n  ${clean}/${results.length} pages clean · ${withErr} with JS errors · ${empty} thin/empty · ${invisibleTotal} invisible text run(s) · ${cspTotal} CSP violation(s)`);
 
   /* THIS FILE USED TO END IN process.exit(0) UNCONDITIONALLY.
    *
@@ -131,8 +164,11 @@ srv.listen(8977, async()=>{
    * Invisible text DOES fail, from today. It is a new check, it starts clean,
    * and it is the one finding where the page looks perfectly healthy to every
    * other test in this suite while a reader sees nothing at all. */
-  if (invisibleTotal) {
-    console.log(`\n  FAIL: ${invisibleTotal} run(s) of text rendered in the colour of their own background.`);
+  if (cspTotal) {
+    console.log(`\n  FAIL: ${cspTotal} Content-Security-Policy violation(s) — the production policy breaks these pages.`);
+  }
+  if (invisibleTotal || cspTotal) {
+    if (invisibleTotal) console.log(`\n  FAIL: ${invisibleTotal} run(s) of text rendered in the colour of their own background.`);
     process.exit(1);
   }
   process.exit(0);

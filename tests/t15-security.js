@@ -11,6 +11,9 @@
 const S = require('./build/_security.js');
 const H = require('./build/_human.js');
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const ROOT = process.env.JOSHRIX_ROOT || path.resolve(__dirname, '..');
 
 let pass = 0, fail = 0;
 const t = (n, c, d = '') => { c ? (pass++, console.log('  PASS ' + n))
@@ -167,6 +170,96 @@ function solve(nonce, difficulty) {
   for (const e of ['justin@gmail.com', 'a@joshrix.com', 'b@outlook.com', 'c@protonmail.com'])
     t('allows ' + e, !H.isDisposableEmail(e));
 
-  console.log(`\n  ${pass} passed, ${fail} failed`);
+  
+console.log('\nTHE CONTENT SECURITY POLICY ACTUALLY CONSTRAINS SCRIPTS');
+{
+  /* Until 1 Dec 2026 the policy was
+       base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'self'
+     — no default-src and no script-src. So an injected tag could load code from
+     ANY origin, which is the one thing a CSP exists to stop. The directives
+     below are each load-bearing, and tests/t4 serves this exact policy to all
+     33 pages in a real browser so a policy that breaks the site fails the suite
+     instead of the deployment. */
+  const vercel = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'));
+  const policies = {};
+  for (const b of vercel.headers || []) {
+    const h = (b.headers || []).find((x) => x.key === 'Content-Security-Policy');
+    if (h) policies[b.source] = h.value;
+  }
+  const site = Object.entries(policies).find(([src]) => src.includes('!play'));
+  const game = Object.entries(policies).find(([src]) => src.startsWith('/play/'));
+  t('the site has a policy', !!site);
+  t('and generated games have their own', !!game);
+
+  for (const [label, pol] of [['site', site && site[1]], ['game', game && game[1]]]) {
+    if (!pol) continue;
+    for (const d of ['default-src', 'script-src', 'connect-src', 'object-src', 'base-uri', 'frame-src']) {
+      t(`${label} policy sets ${d}`, pol.includes(d + ' '), pol.slice(0, 120));
+    }
+    t(`${label} policy forbids plugins`, /object-src 'none'/.test(pol));
+  }
+
+  /* A GENERATED GAME IS UNTRUSTED CODE. It is written by a model from a
+     stranger's prompt, so the policy for those routes is the containment. */
+  if (game) {
+    const pol = game[1];
+    t('a game may not load a script from any external origin',
+      /script-src 'self' 'unsafe-inline';/.test(pol),
+      'an allowed CDN inside a game is an allowed exfiltration and payload host');
+    t("a game's connect-src is 'self' only, so it cannot phone home",
+      /connect-src 'self';/.test(pol),
+      'this is what stops a malicious build posting what it sees to a third party');
+    t('a game may not frame anything', /frame-src 'none'/.test(pol));
+    t('and may not submit a form anywhere', /form-action 'none'/.test(pol));
+  }
+
+  /* The CDN that was in the policy is gone because nothing needs it. */
+  t('no policy allows cdn.jsdelivr.net any more',
+    !Object.values(policies).some((p) => p.includes('jsdelivr')),
+    'three.js is vendored at frontend/assets/vendor/three.module.js');
+  t('and three.js really is served from this origin',
+    fs.existsSync(path.join(ROOT, 'frontend/assets/vendor/three.module.js'))
+      && /\/assets\/vendor\/three\.module\.js/.test(fs.readFileSync(path.join(ROOT, 'frontend/play3d.html'), 'utf8')),
+    'every 3D game used to fetch its engine from a third party at play time');
+  t('no page fetches code from jsdelivr',
+    !fs.readdirSync(path.join(ROOT, 'frontend')).filter((f) => f.endsWith('.html'))
+      .some((f) => /src=["']https:\/\/cdn\.jsdelivr/.test(fs.readFileSync(path.join(ROOT, 'frontend', f), 'utf8'))));
+}
+
+console.log('\nTHE AUTOMATION THAT LOOKS WHEN NOBODY IS LOOKING');
+{
+  /* Three failures here were invisible for weeks because the signal existed and
+     nobody read it: the CI gate red for 3 days, every deployment failing for
+     TWO MONTHS, and 29 live payments 500ing before Stripe sent an email. A
+     green suite is not a monitored system. */
+  const wf = (f) => path.join(ROOT, '.github/workflows', f);
+  t('the gate still runs on every push', fs.existsSync(wf('gate.yml')));
+  t('CodeQL scans for vulnerability classes nobody wrote a rule for',
+    fs.existsSync(wf('codeql.yml'))
+      && /security-and-quality/.test(fs.readFileSync(wf('codeql.yml'), 'utf8')),
+    'injection, traversal, prototype pollution, hardcoded credentials, ReDoS');
+  t('Dependabot opens a PR the day a fix is published',
+    fs.existsSync(path.join(ROOT, '.github/dependabot.yml')));
+
+  const dog = fs.existsSync(wf('watchdog.yml')) ? fs.readFileSync(wf('watchdog.yml'), 'utf8') : '';
+  t('a watchdog runs on a schedule', /schedule:/.test(dog) && /cron:/.test(dog));
+  t('it OPENS AN ISSUE rather than only failing a run',
+    /issues\.create/.test(dog) && /issues: write/.test(dog),
+    'a red run nobody opens is the exact failure this exists to prevent');
+  t('it updates the existing issue instead of filing a duplicate nightly',
+    /issues\.update/.test(dog) && /labels: "watchdog"/.test(dog));
+  t('and closes it when the checks pass again',
+    /state: "closed"/.test(dog), 'an issue that never closes is ignored within a week');
+  t('it checks the DEPLOYED build, not just the repository',
+    /api\/health/.test(dog) && /deployed build is not the current commit/.test(dog),
+    'this is the check that would have caught two months of failed deployments');
+  t('it checks the database is reachable from production',
+    /"reachable":true/.test(dog));
+  t('and reports every failing check, not just the first',
+    /set \+e/.test(dog) && /exit 0/.test(dog),
+    'a watchdog that dies on the first problem tells you about one when three are wrong');
+}
+
+console.log(`\n  ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();

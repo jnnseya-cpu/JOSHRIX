@@ -1,0 +1,36 @@
+# STATIC ANALYSIS THAT LOOKS FOR VULNERABILITIES, NOT STYLE.
+#
+# The suite proves the rules this platform set for itself. CodeQL looks for the
+# classes nobody wrote a rule for: injection, path traversal, unsafe
+# deserialisation, prototype pollution, hardcoded credentials, ReDoS. Findings
+# land in the repository's Security tab as alerts, so a problem found at 03:00
+# on a Sunday is waiting to be read rather than lost.
+name: codeql
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  schedule:
+    # Weekly, because a dependency's newly-published advisory can make
+    # yesterday's clean scan wrong without a line of our code changing.
+    - cron: "17 4 * * 1"
+jobs:
+  analyze:
+    name: analyse javascript-typescript
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+          # security-and-quality is wider than the default and catches the
+          # "this looks fine and is not" cases that matter most here.
+          queries: security-and-quality
+      - uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:javascript-typescript"

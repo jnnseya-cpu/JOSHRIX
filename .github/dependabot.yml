@@ -1,0 +1,24 @@
+# AUTOMATED DEPENDENCY SECURITY.
+#
+# npm audit in the gate catches a vulnerability once someone pushes. This opens
+# a pull request the day a fix is published, without anyone remembering to look.
+# The 7 Nov 2026 incident is why the grouping matters: a routine `npm install`
+# moved Playwright inside its caret range and broke five browser tests at once,
+# so updates arrive as reviewable PRs that CI runs, never as a local install.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "daily"
+    open-pull-requests-limit: 5
+    groups:
+      # One PR for patch/minor so the gate runs once, not five times.
+      safe-updates:
+        update-types: ["patch", "minor"]
+    labels: ["dependencies", "security"]
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    labels: ["dependencies"]

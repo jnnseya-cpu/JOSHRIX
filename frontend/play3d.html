@@ -58,7 +58,13 @@
 .spec-row{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:1.1rem}
 .spec-row .pill{font-size:.6rem}
 </style>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+<!-- THREE.JS IS VENDORED, NOT FETCHED. This importmap pointed at
+     cdn.jsdelivr.net, so every 3D game loaded its engine from a third party
+     at play time: if that package or that CDN is ever compromised, the code
+     runs inside every game on this platform. It is served from this origin
+     now, which is what lets the game CSP be script-src 'self' with no
+     external host at all. -->
+<script type="importmap">{"imports":{"three":"/assets/vendor/three.module.js"}}</script>
 </head>
 <body>
 <canvas id="stars" aria-hidden="true"></canvas>
