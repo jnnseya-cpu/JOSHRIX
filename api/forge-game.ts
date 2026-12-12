@@ -62,14 +62,6 @@ export default async function handler(req: any, res: any) {
     return res.status(400).json({ error: `Prompt too long (max ${MAX_PROMPT_CHARS.toLocaleString("en-GB")} chars).` });
   }
   const sql = getDb();
-  /* OWNERSHIP BEFORE ANYTHING ELSE. A wallet id is not a credential: it travels
-     in query strings and logs, and every response here allows any origin. If
-     this wallet is bound to a signed-in account, the caller must prove they are
-     that account. See walletAccessDenied in api/_auth.ts. */
-  {
-    const denied = await walletAccessDenied(sql, req, String(walletId ?? ""));
-    if (denied) return res.status(denied.status).json({ error: denied.error });
-  }
   const _noLedger = ledgerRequired(sql);
   if (_noLedger) return res.status(503).json({ error: _noLedger, mode: "no_ledger" });
   const paused = forgeDisabled();
@@ -105,6 +97,21 @@ export default async function handler(req: any, res: any) {
   if (walletId) {
     const wRl = await rateLimit(sql!, "forge:w:" + String(walletId).slice(0, 80), 20, 3600);
     if (!wRl.ok) return tooMany(res, wRl.retryAfter, "game builds on this account");
+  }
+
+  /* OWNERSHIP, BEFORE A SINGLE ACU IS COMMITTED.
+   *
+   * Placed AFTER the kill switch and the rate limiters on purpose: an incident
+   * switch has to stop everything regardless of who is asking, and a limiter
+   * that is bypassed by an early return stops counting the requests it exists
+   * to count. It is placed BEFORE the balance is read, because an ownership
+   * check that runs after the spend is not a check.
+   *
+   * A wallet id is not a credential — it travels in query strings and logs, and
+   * every response here allows any origin. See walletAccessDenied in _auth.ts. */
+  {
+    const denied = await walletAccessDenied(sql, req, String(walletId ?? ""));
+    if (denied) return res.status(denied.status).json({ error: denied.error });
   }
   if (!walletId) return res.status(402).json({ error: "No wallet — open the Studio to initialise your ACU wallet, or top up at /wallet.html." });
 

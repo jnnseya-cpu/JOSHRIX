@@ -14,6 +14,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const ROOT = process.env.JOSHRIX_ROOT || path.resolve(__dirname, '..');
+const { pageSource } = require('./_pagesource.js');
 
 let pass = 0, fail = 0;
 const t = (n, c, d = '') => { c ? (pass++, console.log('  PASS ' + n))
@@ -204,8 +205,11 @@ console.log('\nTHE CONTENT SECURITY POLICY ACTUALLY CONSTRAINS SCRIPTS');
   if (game) {
     const pol = game[1];
     t('a game may not load a script from any external origin',
-      /script-src 'self' 'unsafe-inline';/.test(pol),
+      /script-src 'self'(?: 'sha256-[^']+')?;/.test(pol) && !/https:\/\//.test(pol.match(/script-src[^;]*/)[0]),
       'an allowed CDN inside a game is an allowed exfiltration and payload host');
+    t('and no policy allows inline script any more',
+      !/script-src[^;]*'unsafe-inline'/.test(pol),
+      'the 42 inline blocks were extracted to /assets/p on 12 Dec 2026');
     t("a game's connect-src is 'self' only, so it cannot phone home",
       /connect-src 'self';/.test(pol),
       'this is what stops a malicious build posting what it sees to a third party');
@@ -219,7 +223,7 @@ console.log('\nTHE CONTENT SECURITY POLICY ACTUALLY CONSTRAINS SCRIPTS');
     'three.js is vendored at frontend/assets/vendor/three.module.js');
   t('and three.js really is served from this origin',
     fs.existsSync(path.join(ROOT, 'frontend/assets/vendor/three.module.js'))
-      && /\/assets\/vendor\/three\.module\.js/.test(fs.readFileSync(path.join(ROOT, 'frontend/play3d.html'), 'utf8')),
+      && /\/assets\/vendor\/three\.module\.js/.test(pageSource(ROOT, 'play3d')),
     'every 3D game used to fetch its engine from a third party at play time');
   t('no page fetches code from jsdelivr',
     !fs.readdirSync(path.join(ROOT, 'frontend')).filter((f) => f.endsWith('.html'))
@@ -299,8 +303,13 @@ console.log('\nA WALLET ID IS NOT A CREDENTIAL — ownership is proven, 12 Dec 2
 
   /* An anonymous Studio wallet keeps working — breaking those would lock real
      creators out of their own unfinished work. */
-  t('an unbound wallet is still allowed, deliberately and in writing',
-    /if \(!bound\) return null;/.test(auth) && /anonymous Studio wallet/.test(auth));
+  t('an EMPTY unbound wallet is still allowed, deliberately and in writing',
+    /return null;\s*\/\/ empty anonymous wallet/.test(auth) || /empty anonymous wallet: nothing to steal/.test(auth));
+  t('but an unbound wallet WITH a balance is refused, with a recovery path',
+    /balance > 0/.test(auth) && /sign in with the email address you paid with/i.test(auth),
+    'ACUs are money; an unclaimed funded wallet was the one case ownership could not secure');
+  t('and /api/topup now requires a signed-in buyer, so no new wallet reaches that state',
+    /Sign in before buying ACUs/.test(fs.readFileSync(path.join(ROOT, 'api/topup.ts'), 'utf8')));
 }
 
 console.log('\nCREDENTIALS ARE COMPARED IN CONSTANT TIME');

@@ -28,10 +28,11 @@ import { rateLimit, tooMany, clientIp } from "./_guard";
 
 export default async function handler(req: any, res: any) {
   res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, x-wallet-id");
   if (req.method !== "GET") return res.status(405).json({ error: "GET only" });
 
   const ticket = String(req.query?.ticket || "");
-  const w = String(req.query?.w || "");
+  const w = String((req.headers?.["x-wallet-id"] ?? req.query?.w) || "");
   if (!/^[a-z0-9-]{8,64}$/i.test(ticket)) return res.status(400).json({ error: "valid ticket required" });
 
   const sql = getDb();

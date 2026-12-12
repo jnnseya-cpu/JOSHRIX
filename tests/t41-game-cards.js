@@ -30,6 +30,7 @@ const t = (n, c, d = '') => { c ? (pass++, console.log('  PASS ' + n))
                                 : (fail++, console.log('  FAIL ' + n + (d ? ' :: ' + d : ''))); };
 
 const ROOT = path.resolve(__dirname, '..');
+const { pageSource } = require('./_pagesource.js');
 const SECRET = '<!-- THE GAME ITSELF, WHICH MUST NEVER APPEAR IN A SHELL -->';
 
 const GAMES = {
@@ -92,7 +93,7 @@ const render = async (id) => {
 
 console.log('\nthe shell it decorates is the real one');
 {
-  const shell = fs.readFileSync(path.join(ROOT, 'frontend/play.html'), 'utf8');
+  const shell = pageSource(ROOT, 'play');
   t('frontend/play.html carries the marker block the route splices into',
     shell.includes('<!-- seo-head:start -->') && shell.includes('<!-- seo-head:end -->'),
     'without the markers the route can only serve the page unchanged');

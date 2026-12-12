@@ -78,10 +78,11 @@ console.log('\n== EVERY REFERENCE GAME IS DISCOVERABLE ==');
    exists on disk and not in the sitemap is a game nobody finds. */
 {
   const fs = require('fs'), path = require('path');
+  const { pageSource } = require('./_pagesource.js');
   const ROOT = process.env.JOSHRIX_ROOT || process.cwd();
   const sitemap = fs.readFileSync(path.join(ROOT, 'api', 'sitemap.ts'), 'utf8');
   const newsletter = fs.readFileSync(path.join(ROOT, 'api', 'newsletter.ts'), 'utf8');
-  const arcade = fs.readFileSync(path.join(ROOT, 'frontend', 'arcade.html'), 'utf8');
+  const arcade = pageSource(ROOT, 'arcade');
   const games = fs.readdirSync(path.join(ROOT, 'frontend', 'games'))
     .filter((f) => f.endsWith('.html')).map((f) => f.replace(/\.html$/, ''));
 

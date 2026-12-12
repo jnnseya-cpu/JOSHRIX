@@ -17,7 +17,7 @@
     "t12-seo.js": 50,
     "t13-growth.js": 26,
     "t14-engine-gate.js": 56,
-    "t15-security.js": 118,
+    "t15-security.js": 121,
     "t16-features.js": 147,
     "t17-characters.mjs": 111,
     "t18-newsletter.js": 35,
@@ -53,6 +53,6 @@
     "t49-stripe-signature.js": 70,
     "t50-failures.js": 77,
     "t51-legal-identity.js": 26,
-    "t52-end-to-end.mjs": 40
+    "t52-end-to-end.mjs": 44
   }
 }

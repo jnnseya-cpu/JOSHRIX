@@ -50,55 +50,7 @@
     <p style="color:#6b6b80;font-size:.78rem;margin:.9rem 0 0">Not an admin? <a href="index.html" style="color:#D92D3F">Back to JOSHRIX</a></p>
   </div>
 </div>
-<script>
-(function(){
-  var API = (window.JOSHRIX_API_BASE || '');
-  function verify(key, cb){
-    fetch(API + '/api/moderation', { headers: { 'x-admin-key': key } })
-      .then(function(r){ cb(r.status === 200, r.status); })
-      .catch(function(){ cb(false, 0); });
-  }
-  function unlock(){
-    var l = document.getElementById('adminLock');
-    if (!l) return;                    // second verify already unlocked
-    l.remove();
-    document.body.style.overflow = '';
-    var mk = document.getElementById('modKey');
-    if (mk) mk.value = sessionStorage.getItem('jx.modKey') || '';
-  }
-  function attempt(){
-    var key = document.getElementById('lockKey').value.trim();
-    var msg = document.getElementById('lockMsg');
-    if (!key) { msg.textContent = 'Enter the moderation key.'; return; }
-    msg.style.color = '#9d9db3'; msg.textContent = 'Verifying…';
-    verify(key, function(ok, status){
-      if (ok) { try { sessionStorage.setItem('jx.modKey', key); } catch(e){} unlock(); }
-      else {
-        msg.style.color = '#f87171';
-        /* A 500 used to fall through to "check your connection", so a server
-           that was crashing looked like a network problem and was diagnosed as
-           one. The status is shown now, because the difference between "your
-           wifi" and "the API is throwing" is the difference between waiting and
-           fixing. */
-        msg.textContent =
-          status === 401 ? 'Wrong key.' :
-          status === 403 ? 'That key is not permitted.' :
-          status === 429 ? 'Too many attempts — wait a minute and try again.' :
-          status === 503 ? 'Server not fully configured (MODERATION_KEY or database missing).' :
-          status === 0   ? 'Could not reach the server — check your connection.' :
-          'The server returned an error (HTTP ' + status + '). Open /api/health — the "database" section names the cause.';
-      }
-    });
-  }
-  document.body.style.overflow = 'hidden';
-  document.getElementById('lockGo').addEventListener('click', attempt);
-  document.getElementById('lockKey').addEventListener('keydown', function(e){ if (e.key === 'Enter') attempt(); });
-  // already unlocked this session? re-verify silently and skip the prompt
-  var saved = '';
-  try { saved = sessionStorage.getItem('jx.modKey') || ''; } catch(e){}
-  if (saved) verify(saved, function(ok){ if (ok) unlock(); });
-})();
-</script>
+<script src="/assets/p/admin-1.js"></script>
 <canvas id="stars" aria-hidden="true"></canvas>
 <div class="noise" aria-hidden="true"></div>
 <nav class="jx">
@@ -118,10 +70,7 @@
     <button class="btn btn-ghost btn-sm" id="btnAdminLock" title="Lock the admin bridge">🔒 Lock</button>
     <a class="btn btn-primary btn-sm" href="studio.html">Launch Studio</a>
   </div>
-  <script>document.getElementById('btnAdminLock').addEventListener('click', function(){
-    try { sessionStorage.removeItem('jx.modKey'); } catch(e){}
-    location.reload();
-  });</script>
+  <script src="/assets/p/admin-2.js"></script>
 </nav>
 <main class="jx">
 <div class="page-hero reveal">
@@ -150,56 +99,7 @@
   </div>
   <div id="queueList" style="display:grid;gap:.7rem;margin-top:1rem"></div>
 </div>
-<script>
-(function(){
-  var API = (window.JOSHRIX_API_BASE || '');
-  var $q = function(x){ return document.getElementById(x); };
-  try { $q('modKey').value = sessionStorage.getItem('jx.modKey') || ''; } catch(e){}
-  function esc(s){ return String(s == null ? '' : s).replace(/[<>&"]/g, function(c){ return ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'})[c]; }); }
-  function decide(id, action, note, row){
-    fetch(API + '/api/moderation', { method:'POST', headers:{'Content-Type':'application/json','x-admin-key':$q('modKey').value},
-      body: JSON.stringify({ id: id, action: action, note: note || undefined }) })
-      .then(function(r){ return r.json().then(function(j){ return { ok:r.ok, j:j }; }); })
-      .then(function(res){
-        if (res.ok) { row.style.opacity = '.45'; row.querySelector('.qact').innerHTML = action === 'approve' ? '<span style="color:#4ade80">✓ APPROVED — link is now public</span>' : '<span style="color:#f87171">✕ REJECTED</span>'; }
-        else alert(res.j.error || 'Action failed');
-      }).catch(function(){ alert('Could not reach the moderation API'); });
-  }
-  $q('btnLoadQueue').addEventListener('click', function(){
-    var key = $q('modKey').value.trim();
-    if (!key) { $q('queueHint').textContent = 'Enter the MODERATION_KEY set in your Vercel env.'; return; }
-    try { sessionStorage.setItem('jx.modKey', key); } catch(e){}
-    $q('queueHint').textContent = 'Loading…';
-    fetch(API + '/api/moderation', { headers: { 'x-admin-key': key } })
-      .then(function(r){ return r.json().then(function(j){ return { ok:r.ok, status:r.status, j:j }; }); })
-      .then(function(res){
-        var list = $q('queueList'); list.innerHTML = '';
-        if (!res.ok) { $q('queueHint').textContent = '⚠ ' + (res.j.error || ('HTTP ' + res.status)); return; }
-        var pending = res.j.pending || [];
-        $q('queueHint').textContent = pending.length + ' game' + (pending.length === 1 ? '' : 's') + ' awaiting review';
-        if (!pending.length) { list.innerHTML = '<span style="color:var(--muted,#9d9db3);font-size:.9rem">Queue clear — nothing pending.</span>'; return; }
-        pending.forEach(function(g){
-          var row = document.createElement('div');
-          row.style.cssText = 'display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;border:1px solid var(--stroke,#26263a);border-radius:10px;padding:.7rem .9rem';
-          row.innerHTML = '<div style="flex:1 1 260px;min-width:200px"><b>' + esc(g.title) + '</b>'
-            + (g.language ? ' <span style="font-size:.75rem;color:var(--muted,#9d9db3)">[' + esc(g.language) + ']</span>' : '')
-            + '<div style="font-size:.85rem;color:var(--muted,#9d9db3)">' + esc(g.summary || '') + '</div>'
-            + '<div style="font-size:.78rem;color:var(--muted,#9d9db3)">' + esc(g.id) + (g.creator_email ? ' · ' + esc(g.creator_email) : '') + '</div></div>'
-            + '<div class="qact" style="display:flex;gap:.5rem;flex-wrap:wrap">'
-            + '<a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="/play/' + encodeURIComponent(g.id) + '?preview=1&w=' + encodeURIComponent(g.creator_wallet || '') + '">▶ Play</a>'
-            + '<button class="btn btn-primary btn-sm qa-approve">✓ Approve</button>'
-            + '<button class="btn btn-ghost btn-sm qa-reject" style="color:#f87171">✕ Reject</button></div>';
-          row.querySelector('.qa-approve').addEventListener('click', function(){ decide(g.id, 'approve', null, row); });
-          row.querySelector('.qa-reject').addEventListener('click', function(){
-            var note = prompt('Rejection reason (shown to the creator):') || '';
-            decide(g.id, 'reject', note, row);
-          });
-          list.appendChild(row);
-        });
-      }).catch(function(){ $q('queueHint').textContent = '⚠ Could not reach the moderation API'; });
-  });
-})();
-</script>
+<script src="/assets/p/admin-3.js"></script>
 <h2 class="jx reveal">API Keys <span style="font-size:.7rem;letter-spacing:.1em;color:var(--muted,#9d9db3)">— WHAT IS CONFIGURED, WHAT IS MISSING, AND WHAT IT COSTS YOU</span></h2>
 <div class="reveal" style="border:1px solid var(--stroke,#26263a);border-radius:14px;padding:1.1rem 1.2rem;margin-bottom:2rem">
   <p style="margin:0 0 .5rem;color:var(--muted,#9d9db3);font-size:.85rem">
@@ -218,58 +118,7 @@
   <div id="keysReady" style="margin-top:.9rem"></div>
   <div id="keysList" style="margin-top:.6rem;display:grid;gap:.5rem"></div>
 </div>
-<script>
-(function(){
-  var API = (window.JOSHRIX_API_BASE || '');
-  var $k = function(x){ return document.getElementById(x); };
-  var esc = function(s){ return String(s == null ? '' : s).replace(/[<>&"]/g, function(c){ return ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'})[c]; }); };
-  var hdr = function(){ var k = ''; try { k = sessionStorage.getItem('jx.modKey') || ''; } catch(e){} return { 'x-admin-key': k }; };
-
-  var TONE = { required: '#E8455A', recommended: '#b08a4a', optional: '#6A7180', cosmetic: '#6A7180' };
-
-  function row(k){
-    var colour = k.set ? '#5a8f6b' : TONE[k.need];
-    var state = k.set ? 'SET' : (k.need === 'cosmetic' ? 'not set — and that is fine' : 'MISSING');
-    return '<div style="border:1px solid var(--stroke,#26263a);border-left:2px solid ' + colour +
-      ';border-radius:8px;padding:.6rem .8rem">' +
-      '<div style="display:flex;gap:.6rem;align-items:baseline;flex-wrap:wrap">' +
-        '<code style="font-size:.85rem;color:var(--bone,#EDEFF3)">' + esc(k.env) + '</code>' +
-        '<span style="font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:' + colour + '">' + esc(state) + '</span>' +
-        '<span style="font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted,#9d9db3)">' + esc(k.need) + ' · ' + esc(k.group) + '</span>' +
-        (k.fingerprint ? '<span style="font-size:.7rem;color:var(--muted,#9d9db3);margin-left:auto">fp ' + esc(k.fingerprint) + '</span>' : '') +
-      '</div>' +
-      '<div style="font-size:.82rem;color:var(--muted,#9d9db3);margin-top:.3rem">' + esc(k.powers) + '</div>' +
-      (k.set ? '' : '<div style="font-size:.82rem;color:#c9a06a;margin-top:.25rem">Without it: ' + esc(k.without) + '</div>' +
-        '<div style="margin-top:.35rem"><code style="font-size:.78rem;user-select:all">' + esc(k.howTo) + '</code></div>') +
-      '</div>';
-  }
-
-  function check(){
-    $k('keysHint').textContent = 'Checking…';
-    $k('keysList').innerHTML = '';
-    $k('keysReady').innerHTML = '';
-    fetch(API + '/api/admin-keys', { headers: hdr(), cache: 'no-store' })
-      .then(function(r){ return r.json().then(function(j){ return { ok: r.ok, j: j }; }); })
-      .then(function(res){
-        if (!res.ok) { $k('keysHint').textContent = '⚠ ' + (res.j.error || 'failed'); return; }
-        var j = res.j, s = j.summary;
-        $k('keysHint').textContent = s.set + ' of ' + s.total + ' set';
-        $k('keysReady').innerHTML = j.ready
-          ? '<div style="color:#5a8f6b;font-size:.9rem">Every required key is present. The platform can take payment and build a game.</div>'
-          : '<div style="color:#E8455A;font-size:.9rem">' + s.blocking + ' required key' + (s.blocking === 1 ? '' : 's') +
-            ' missing. Until each is set, the thing it powers does not work.</div>';
-        var onlyGaps = $k('keysOnlyGaps').checked;
-        var list = j.keys.filter(function(k){ return onlyGaps ? !k.set && k.need !== 'cosmetic' && k.need !== 'optional' : true; });
-        if (!list.length) { $k('keysList').innerHTML = '<div style="color:var(--muted,#9d9db3);font-size:.85rem">Nothing missing.</div>'; return; }
-        $k('keysList').innerHTML = list.map(row).join('');
-      })
-      .catch(function(){ $k('keysHint').textContent = '⚠ Could not reach the key status API'; });
-  }
-
-  $k('keysGo').addEventListener('click', check);
-  $k('keysOnlyGaps').addEventListener('change', function(){ if ($k('keysList').innerHTML) check(); });
-})();
-</script>
+<script src="/assets/p/admin-4.js"></script>
 <h2 class="jx reveal">Wallets <span style="font-size:.7rem;letter-spacing:.1em;color:var(--muted,#9d9db3)">— DESIGNATE TESTERS · GRANT ACUs · SET PLANS</span></h2>
 <div class="reveal" id="grantPanel" style="border:1px solid var(--stroke,#26263a);border-radius:14px;padding:1.1rem 1.2rem;margin-bottom:2rem">
   <div style="display:flex;flex-wrap:wrap;gap:.6rem;align-items:center">
@@ -286,120 +135,7 @@
     <span id="grantMsg" style="font-size:.85rem;color:var(--muted,#9d9db3)"></span>
   </div>
 </div>
-<script>
-(function(){
-  var API = (window.JOSHRIX_API_BASE || '');
-  var $g = function(x){ return document.getElementById(x); };
-  function keyHdr(){ var k = ''; try { k = sessionStorage.getItem('jx.modKey') || ''; } catch(e){} return { 'x-admin-key': k }; }
-  function esc(s){ return String(s == null ? '' : s).replace(/[<>&"]/g, function(c){ return ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'})[c]; }); }
-  function grant(wid, amt, cb){
-    fetch(API + '/api/admin-wallets', { method:'POST', headers: Object.assign({ 'Content-Type':'application/json' }, keyHdr()),
-      body: JSON.stringify({ walletId: wid, amount: amt }) })
-      .then(function(r){ return r.json().then(function(j){ return { ok:r.ok, j:j }; }); })
-      .then(function(res){ cb(res.ok ? null : (res.j.error || 'failed'), res.j); })
-      .catch(function(){ cb('Could not reach the server'); });
-  }
-  $g('btnLoadWallets').addEventListener('click', function(){
-    $g('walletsHint').textContent = 'Loading…';
-    fetch(API + '/api/admin-wallets', { headers: keyHdr() })
-      .then(function(r){ return r.json().then(function(j){ return { ok:r.ok, j:j }; }); })
-      .then(function(res){
-        var list = $g('walletsList'); list.innerHTML = '';
-        if (!res.ok) { $g('walletsHint').textContent = '⚠ ' + (res.j.error || 'failed'); return; }
-        var ws = res.j.wallets || [];
-        $g('walletsHint').textContent = ws.length + ' wallet' + (ws.length === 1 ? '' : 's') + ' · ' + ws.reduce(function(s,w){ return s + w.balance; }, 0).toLocaleString() + ' ACUs outstanding';
-        ws.forEach(function(w){
-          var row = document.createElement('div');
-          row.style.cssText = 'display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;border:1px solid var(--stroke,#26263a);border-radius:10px;padding:.6rem .9rem';
-          var PLAN_IDS = ['explorer','creator','creator_pro','studio','business','enterprise'];
-          row.innerHTML = '<b style="min-width:110px">' + esc(w.name || (w.email ? w.email.split('@')[0] : 'Unnamed')) + '</b>'
-            + '<span style="font-size:.78rem;color:var(--muted,#9d9db3)"><b class="wcatname">' + esc(w.category) + '</b>' + (w.email ? ' · ' + esc(w.email) : '') + ' · <code style="color:var(--cyan,#D92D3F)">' + esc(w.id) + '</code></span>'
-            + (w.category === 'purchased'
-                ? '<span style="font-size:.72rem;color:var(--muted,#9d9db3);border:1px solid var(--stroke,#26263a);border-radius:999px;padding:.28rem .6rem">💳 paid · locked</span>'
-                : '<button class="btn btn-ghost btn-sm wcat">' + (w.category === 'tester' ? 'Revoke tester' : 'Make tester') + '</button>')
-            + '<select class="wplan" style="background:rgba(255,255,255,.04);border:1px solid var(--stroke,#26263a);border-radius:8px;padding:.35rem .5rem;color:inherit;font-size:.78rem">'
-            + PLAN_IDS.map(function(p){ return '<option value="' + p + '"' + ((w.plan || 'explorer') === p ? ' selected' : '') + '>' + p.replace('_', ' ') + '</option>'; }).join('') + '</select>'
-            + '<button class="btn btn-ghost btn-sm wsetplan">Set plan</button>'
-            + '<b class="wbal" style="margin-left:auto">' + Number(w.balance).toLocaleString() + ' ACU</b>'
-            + '<button class="btn btn-ghost btn-sm wgrant">＋2,000</button>';
-          row.querySelector('.wgrant').addEventListener('click', function(){
-            var b = row.querySelector('.wgrant'); b.disabled = true;
-            grant(w.id, 2000, function(err, j){
-              if (err) { b.disabled = false; alert(err); return; }
-              row.querySelector('.wbal').textContent = Number(j.balance).toLocaleString() + ' ACU';
-              b.textContent = '✓ granted'; setTimeout(function(){ b.textContent = '＋2,000'; b.disabled = false; }, 1500);
-            });
-          });
-          // Tester designation is the ONLY door to free AI credit, so it is an
-          // explicit decision per account, never a side effect of signing up.
-          var catBtn = row.querySelector('.wcat');
-          if (catBtn) catBtn.addEventListener('click', function(){
-            var isTester = row.querySelector('.wcatname').textContent === 'tester';
-            var next = isTester ? 'standard' : 'tester';
-            if (!confirm(isTester
-              ? 'Gate this account?\n\nIt loses free refills and must top up like every other customer.'
-              : 'Make this account a tester?\n\nIt can refill itself to the tester ceiling for free, spending real provider money, until you revoke it.')) return;
-            catBtn.disabled = true;
-            fetch(API + '/api/admin-wallets', { method:'POST', headers: Object.assign({ 'Content-Type':'application/json' }, keyHdr()),
-              body: JSON.stringify({ walletId: w.id, category: next }) })
-              .then(function(r){ return r.json().then(function(j){ return { ok:r.ok, j:j }; }); })
-              .then(function(res2){
-                catBtn.disabled = false;
-                if (!res2.ok) { alert(res2.j.error || 'failed'); return; }
-                row.querySelector('.wcatname').textContent = res2.j.category;
-                catBtn.textContent = res2.j.category === 'tester' ? 'Revoke tester' : 'Make tester';
-              }).catch(function(){ catBtn.disabled = false; alert('Could not reach the server'); });
-          });
-          row.querySelector('.wsetplan').addEventListener('click', function(){
-            var b = row.querySelector('.wsetplan');
-            var p = row.querySelector('.wplan').value;
-            var give = confirm('Set plan "' + p + '"' + (p !== 'explorer' ? '\n\nOK = also grant this plan’s monthly ACUs now\nCancel-then-OK path not needed — choosing Cancel sets the plan WITHOUT granting ACUs.' : ''));
-            b.disabled = true;
-            fetch(API + '/api/admin-wallets', { method:'POST', headers: Object.assign({ 'Content-Type':'application/json' }, keyHdr()),
-              body: JSON.stringify({ walletId: w.id, plan: p, grantMonthlyAcu: give }) })
-              .then(function(r){ return r.json().then(function(j){ return { ok:r.ok, j:j }; }); })
-              .then(function(res2){
-                b.disabled = false;
-                if (!res2.ok) { alert(res2.j.error || 'failed'); return; }
-                b.textContent = '✓ ' + res2.j.planName;
-                row.querySelector('.wbal').textContent = Number(res2.j.balance).toLocaleString() + ' ACU';
-                setTimeout(function(){ b.textContent = 'Set plan'; }, 2000);
-              }).catch(function(){ b.disabled = false; alert('Could not reach the server'); });
-          });
-          list.appendChild(row);
-        });
-        // live search over the loaded list — find a person by name, email, or ID
-        var flt = $g('walletFilter');
-        flt.style.display = 'block';
-        if (!flt.dataset.wired) {
-          flt.dataset.wired = '1';
-          flt.addEventListener('input', function(){
-            var q = flt.value.trim().toLowerCase();
-            Array.prototype.forEach.call($g('walletsList').children, function(row){
-              row.style.display = (!q || row.textContent.toLowerCase().indexOf(q) !== -1) ? '' : 'none';
-            });
-          });
-        }
-      }).catch(function(){ $g('walletsHint').textContent = '⚠ Could not reach the server'; });
-  });
-  $g('btnGrant').addEventListener('click', function(){
-    var wid = $g('grantWid').value.trim(), amt = parseInt($g('grantAmt').value, 10);
-    if (!wid) { $g('grantMsg').textContent = 'Enter a wallet ID, email, or name.'; return; }
-    $g('grantMsg').textContent = 'Granting…';
-    grant(wid, amt, function(err, j){
-      if (err && j && j.matches && j.matches.length) {
-        // several people match — show them so the admin can pick the exact wallet
-        $g('grantMsg').innerHTML = '⚠ ' + esc(err) + '<br>' + j.matches.map(function(m){
-          return '• ' + esc(m.name || 'Unnamed') + (m.email ? ' · ' + esc(m.email) : '') + ' · <code style="color:var(--cyan,#D92D3F)">' + esc(m.id) + '</code> · ' + Number(m.balance).toLocaleString() + ' ACU';
-        }).join('<br>');
-        return;
-      }
-      var who = (!err && (j.matchedName || j.matchedEmail)) ? (' to ' + esc(j.matchedName || j.matchedEmail)) : '';
-      $g('grantMsg').innerHTML = err ? ('⚠ ' + esc(err)) : ('✓ ' + amt.toLocaleString() + ' ACUs granted' + who + ' — new balance ' + Number(j.balance).toLocaleString());
-    });
-  });
-})();
-</script>
+<script src="/assets/p/admin-5.js"></script>
 <h2 class="jx reveal">Payout Desk <span style="font-size:.7rem;letter-spacing:.1em;color:var(--muted,#9d9db3)">— CREATOR WITHDRAWALS AWAITING A DECISION</span></h2>
 <div class="reveal" style="border:1px solid var(--stroke,#26263a);border-radius:14px;padding:1.1rem 1.2rem;margin-bottom:2rem">
   <div style="display:flex;flex-wrap:wrap;gap:.6rem;align-items:center">
@@ -414,80 +150,7 @@
   </div>
   <div id="payoutList" style="display:grid;gap:.6rem;margin-top:1rem"></div>
 </div>
-<script>
-(function(){
-  var API = (window.JOSHRIX_API_BASE || '');
-  var $p = function(x){ return document.getElementById(x); };
-  var esc = function(s){ return String(s == null ? '' : s).replace(/[<>&"]/g, function(c){ return ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'})[c]; }); };
-  var keyHdr = function(){ var k = ''; try { k = sessionStorage.getItem('jx.modKey') || ''; } catch(e){} return { 'x-admin-key': k }; };
-  var money = function(m){ return '£' + (Number(m || 0) / 100).toFixed(2); };
-
-  function load(){
-    var status = $p('payoutStatus').value;
-    $p('payoutHint').textContent = 'Loading…';
-    fetch(API + '/api/admin-payouts?status=' + encodeURIComponent(status), { headers: keyHdr() })
-      .then(function(r){ return r.json().then(function(j){ return { ok: r.ok, j: j }; }); })
-      .then(function(res){
-        var list = $p('payoutList'); list.innerHTML = '';
-        if (!res.ok) { $p('payoutHint').textContent = '⚠ ' + (res.j.error || 'failed'); return; }
-        var rows = res.j.requests || [];
-        var owed = rows.reduce(function(s, r){ return s + Number(r.netMinor || 0); }, 0);
-        $p('payoutHint').textContent = rows.length
-          ? rows.length + ' request' + (rows.length === 1 ? '' : 's') + ' · ' + money(owed) + ' net'
-          : 'Nothing in this state.';
-        rows.forEach(function(r){
-          var row = document.createElement('div');
-          row.style.cssText = 'display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;border:1px solid var(--stroke,#26263a);border-radius:10px;padding:.6rem .9rem';
-          row.innerHTML = '<b style="min-width:96px;font-family:var(--mono,monospace)">' + money(r.amountMinor) + '</b>'
-            + '<span style="font-size:.78rem;color:var(--muted,#9d9db3)">fee ' + money(r.feeMinor) + ' → net <b>' + money(r.netMinor) + '</b> · '
-            + esc(r.rail) + (r.kycRequired ? ' · <b style="color:#fbbf24">KYC REQUIRED</b>' : '')
-            + ' · <code style="color:var(--cyan,#D92D3F)">' + esc(r.walletId) + '</code></span>'
-            + '<span class="pAct" style="margin-left:auto;display:flex;gap:.4rem"></span>'
-            + '<span class="pMsg" style="font-size:.78rem;color:var(--muted,#9d9db3)"></span>';
-          // Only offer transitions the ledger will actually accept:
-          //   requested -> approved | rejected | paid      approved -> paid
-          var offer = status === 'requested' ? ['approved', 'rejected', 'paid'] : status === 'approved' ? ['paid'] : [];
-          var act = row.querySelector('.pAct');
-          offer.forEach(function(d){
-            var b = document.createElement('button');
-            b.className = 'btn btn-ghost btn-sm';
-            b.textContent = d === 'approved' ? 'Approve' : d === 'rejected' ? 'Reject' : 'Mark paid';
-            b.addEventListener('click', function(){
-              var warn = d === 'paid'
-                ? 'Mark ' + money(r.netMinor) + ' as PAID?\n\nOnly do this once the money has actually left the payout rail. This is not reversible from here.'
-                : d === 'rejected'
-                  ? 'Reject this withdrawal?\n\n' + money(r.amountMinor) + ' returns to the creator’s available balance.'
-                  : 'Approve ' + money(r.netMinor) + '?\n\nThe amount stays reserved until you mark it paid.';
-              if (!confirm(warn)) return;
-              act.querySelectorAll('button').forEach(function(x){ x.disabled = true; });
-              fetch(API + '/api/admin-payouts', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, keyHdr()),
-                body: JSON.stringify({ id: r.id, decision: d }) })
-                .then(function(rr){ return rr.json().then(function(j){ return { ok: rr.ok, j: j }; }); })
-                .then(function(res2){
-                  if (!res2.ok) {
-                    act.querySelectorAll('button').forEach(function(x){ x.disabled = false; });
-                    row.querySelector('.pMsg').textContent = '⚠ ' + (res2.j.error || 'failed');
-                    return;
-                  }
-                  act.innerHTML = '';
-                  row.querySelector('.pMsg').textContent = '✓ ' + res2.j.note;
-                })
-                .catch(function(){
-                  act.querySelectorAll('button').forEach(function(x){ x.disabled = false; });
-                  row.querySelector('.pMsg').textContent = '⚠ Could not reach the server';
-                });
-            });
-            act.appendChild(b);
-          });
-          list.appendChild(row);
-        });
-      })
-      .catch(function(){ $p('payoutHint').textContent = '⚠ Could not reach the payout desk'; });
-  }
-  $p('btnLoadPayouts').addEventListener('click', load);
-  $p('payoutStatus').addEventListener('change', load);
-})();
-</script>
+<script src="/assets/p/admin-6.js"></script>
 <h2 class="jx reveal">Communication Engine <span style="font-size:.7rem;letter-spacing:.1em;color:var(--muted,#9d9db3)">— ONE EVENT ENGINE, EVERY MESSAGE</span></h2>
 <div class="reveal" style="border:1px solid var(--stroke,#26263a);border-radius:14px;padding:1.1rem 1.2rem;margin-bottom:2rem">
   <div id="commStats" style="display:flex;flex-wrap:wrap;gap:.6rem;margin-bottom:1rem"></div>
@@ -506,63 +169,7 @@
     <div id="commLog" style="display:grid;gap:.4rem;margin-top:.7rem;font-size:.82rem"></div>
   </div>
 </div>
-<script>
-(function(){
-  var API = (window.JOSHRIX_API_BASE || '');
-  var $c = function(x){ return document.getElementById(x); };
-  function key(){ try { return sessionStorage.getItem('jx.modKey') || ''; } catch(e){ return ''; } }
-  function esc(s){ return String(s == null ? '' : s).replace(/[<>&"]/g, function(c){ return ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'})[c]; }); }
-  var SEV = { info:'#9d9db3', success:'#4ade80', warning:'#fbbf24', critical:'#f87171' };
-  fetch(API + '/api/comms').then(function(r){ return r.json(); }).then(function(j){
-    var s = j.stats, chip = function(n, l){ return '<span style="border:1px solid var(--stroke,#26263a);border-radius:999px;padding:.35rem .8rem;font-size:.8rem"><b>' + n + '</b> ' + l + '</span>'; };
-    $c('commStats').innerHTML = chip(s.events, 'catalogue events') + chip(s.categories, 'categories') + chip(s.mandatory, 'mandatory notices')
-      + chip(s.channels.email, 'email') + chip(s.channels.inapp, 'in-app') + chip(s.channels.sms, 'sms') + chip(s.channels.push, 'push')
-      + chip(j.emailProvider, 'email provider');
-    var sel = $c('commEvent');
-    j.catalogue.forEach(function(c){
-      var og = document.createElement('optgroup'); og.label = c.name;
-      c.events.forEach(function(e){ var o = document.createElement('option'); o.value = e.id; o.textContent = e.name + ' — ' + e.id; og.appendChild(o); });
-      sel.appendChild(og);
-    });
-    $c('commCats').innerHTML = j.catalogue.map(function(c){
-      return '<details style="border:1px solid var(--stroke,#26263a);border-radius:10px;padding:.6rem .9rem"><summary style="cursor:pointer;font-weight:600;font-size:.9rem">' + esc(c.name) + ' <span style="color:var(--muted,#9d9db3);font-weight:400">· ' + c.events.length + ' events</span></summary>'
-        + '<div style="display:grid;gap:.45rem;margin-top:.6rem">' + c.events.map(function(e){
-          return '<div style="display:flex;flex-wrap:wrap;gap:.4rem .8rem;align-items:center;font-size:.82rem">'
-            + '<span style="color:' + SEV[e.severity] + '">●</span><b>' + esc(e.name) + '</b>'
-            + (e.mandatory ? '<span style="border:1px solid rgba(248,113,113,.5);color:#f87171;border-radius:999px;padding:.05rem .5rem;font-size:.68rem">mandatory</span>' : '')
-            + '<code style="color:var(--muted,#9d9db3)">' + esc(e.id) + '</code>'
-            + '<span style="color:var(--muted,#9d9db3)">' + esc(e.subject) + '</span>'
-            + '<span style="margin-left:auto;color:var(--cyan,#D92D3F);font-size:.72rem">' + e.channels.join(' · ') + '</span></div>';
-        }).join('') + '</div></details>';
-    }).join('');
-  }).catch(function(){ $c('commStats').textContent = '⚠ Could not load the catalogue'; });
-  $c('btnCommPreview').addEventListener('click', function(){
-    window.open(API + '/api/comms?preview=' + encodeURIComponent($c('commEvent').value), '_blank', 'noopener');
-  });
-  $c('btnCommSend').addEventListener('click', function(){
-    var to = $c('commTo').value.trim();
-    if (!to) { $c('commMsg').textContent = 'Enter your email first.'; return; }
-    $c('commMsg').textContent = 'Firing…';
-    fetch(API + '/api/comms', { method:'POST', headers:{ 'Content-Type':'application/json', 'x-admin-key': key() },
-      body: JSON.stringify({ event: $c('commEvent').value, to: to }) })
-      .then(function(r){ return r.json().then(function(j){ return { ok:r.ok, j:j }; }); })
-      .then(function(res){
-        $c('commMsg').textContent = res.ok
-          ? '✓ ' + res.j.deliveries.map(function(d){ return d.channel + ':' + d.status; }).join(' · ')
-          : '⚠ ' + (res.j.error || 'failed');
-      }).catch(function(){ $c('commMsg').textContent = '⚠ Could not reach the engine'; });
-  });
-  $c('btnCommLog').addEventListener('click', function(){
-    fetch(API + '/api/comms?deliveries=1', { headers: { 'x-admin-key': key() } })
-      .then(function(r){ return r.json(); }).then(function(j){
-        var ds = j.deliveries || [];
-        $c('commLog').innerHTML = ds.length ? ds.map(function(d){
-          return '<div style="display:flex;gap:.8rem;flex-wrap:wrap;color:var(--muted,#9d9db3)"><code style="color:var(--cyan,#D92D3F)">' + esc(d.channel) + '</code><span>' + esc(d.event) + '</span><b style="color:' + (d.status === 'sent' ? '#4ade80' : '#9d9db3') + '">' + esc(d.status) + '</b><span>' + esc(d.provider || '') + ' · ' + new Date(d.created_at).toLocaleTimeString() + '</span></div>';
-        }).join('') : '<span style="color:var(--muted,#9d9db3)">No deliveries yet — fire a test above.</span>';
-      }).catch(function(){ $c('commLog').textContent = '⚠ Could not load deliveries'; });
-  });
-})();
-</script>
+<script src="/assets/p/admin-7.js"></script>
 <h2 class="jx reveal">Forge Self-Test <span style="font-size:.7rem;letter-spacing:.1em;color:var(--muted,#9d9db3)">— EVERY PROVIDER, A WHOLE GAME, AT LIVE SIZE</span></h2>
 <div class="reveal" style="border:1px solid var(--stroke,#26263a);border-radius:14px;padding:1.1rem 1.2rem;margin-bottom:2rem">
   <p style="font-size:.88rem;color:var(--muted,#9d9db3);margin:0 0 .8rem">Asks every configured AI provider for a <b>complete game at the size a real forge uses</b>, then judges each result with the same quality gate the live forge uses. No wallet, no tester designation, no Studio session needed — this is the build log to send me. <b>It spends real provider money:</b> three full-size generations per lane, six for both.</p>
@@ -574,64 +181,7 @@
   </div>
   <div id="selfOut" style="display:grid;gap:.6rem;margin-top:1rem"></div>
 </div>
-<script>
-/* The forge self-test. Read-only on this platform's data; it spends provider
-   money, so every button asks first and says what it will cost in calls. */
-(function(){
-  var API = (window.JOSHRIX_API_BASE || '');
-  var esc = function(x){ return String(x == null ? '' : x).replace(/[<>&"]/g, function(c){ return ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'})[c]; }); };
-  var key = function(){ try { return sessionStorage.getItem('jx.modKey') || ''; } catch(e){ return ''; } };
-  var out = document.getElementById('selfOut');
-  var msg = document.getElementById('selfMsg');
-
-  function row(name, p){
-    if (!p || p.ok === false) {
-      return '<div style="border:1px solid var(--stroke,#26263a);border-radius:10px;padding:.6rem .8rem">'
-        + '<b>' + esc(name) + '</b> — <span style="color:#ff6b6b">did not answer</span>'
-        + '<br><span style="opacity:.8;font-size:.82rem">' + esc((p && p.error) || 'no result') + '</span></div>';
-    }
-    var ship = p.wouldShip
-      ? '<span style="color:var(--signal)">would ship</span>'
-      : '<span style="color:#ffb347">answered but the gate REJECTED it</span>';
-    return '<div style="border:1px solid var(--stroke,#26263a);border-radius:10px;padding:.6rem .8rem">'
-      + '<b>' + esc(name) + '</b> — ' + ship
-      + '<br><span style="opacity:.8;font-size:.82rem">'
-      + esc((p.bytes || 0).toLocaleString()) + ' bytes · ' + esc(Math.round((p.ms || 0) / 1000)) + 's'
-      + (p.outputTokens ? ' · ' + esc(p.outputTokens.toLocaleString()) + ' output tokens' : '')
-      + ' · canvas ' + (p.hasCanvas ? 'present' : 'absent')
-      + (p.usesEngine ? ' · uses the 3D runtime' : '')
-      + '</span>'
-      + ((p.gateNotes && p.gateNotes.length)
-          ? '<br><span style="opacity:.9;font-size:.82rem;color:#ffb347">' + esc(p.gateNotes.join(' · ')) + '</span>'
-          : '')
-      + '</div>';
-  }
-
-  function run(mode, calls){
-    if (!confirm('Run the ' + mode + ' self-test?\n\nThis makes ' + calls + ' full-size generation(s) against live AI providers and spends real money. It can take a few minutes.')) return;
-    msg.textContent = 'Running — full-size builds take a while…';
-    out.innerHTML = '';
-    fetch(API + '/api/forge-selftest?mode=' + mode, { headers: { 'x-admin-key': key() } })
-      .then(function(r){ return r.json().then(function(j){ return { ok: r.ok, j: j }; }); })
-      .then(function(res){
-        if (!res.ok) { msg.textContent = '⚠ ' + (res.j.error || 'self-test failed'); return; }
-        var lanes = res.j.lanes || {};
-        msg.textContent = 'Done in ' + Math.round((res.j.totalMs || 0) / 1000) + 's · build ' + (res.j.build || '?') + (res.j.cached ? ' (cached)' : '');
-        out.innerHTML = Object.keys(lanes).map(function(m){
-          var l = lanes[m];
-          return '<div><b style="font-family:var(--mono,monospace);letter-spacing:.08em">' + esc(m.toUpperCase()) + ' LANE</b> — '
-            + esc(l.answered) + '/' + esc(l.of) + ' answered, <b>' + esc(l.wouldShip) + '/' + esc(l.of) + ' would ship</b></div>'
-            + ['claude','gemini','openai'].map(function(n){ return row(n, l.providers[n]); }).join('');
-        }).join('');
-      })
-      .catch(function(){ msg.textContent = '⚠ Could not reach the forge self-test'; });
-  }
-
-  document.getElementById('btnSelf3d').addEventListener('click', function(){ run('3d', 3); });
-  document.getElementById('btnSelf2d').addEventListener('click', function(){ run('2d', 3); });
-  document.getElementById('btnSelfBoth').addEventListener('click', function(){ run('both', 6); });
-})();
-</script>
+<script src="/assets/p/admin-8.js"></script>
 
 <h2 class="jx reveal">What Is Breaking <span style="font-size:.7rem;letter-spacing:.1em;color:var(--muted,#9d9db3)">— HANDLED FAILURES, LAST 24 HOURS</span></h2>
 <div class="reveal" style="border:1px solid var(--stroke,#26263a);border-radius:14px;padding:1.1rem 1.2rem;margin-bottom:2rem">
@@ -644,52 +194,7 @@
     <span id="failMsg" style="font-size:.85rem;color:var(--muted,#9d9db3)"></span>
   </div>
 </div>
-<script>
-/* The failure panel. Read-only: it changes nothing and can break nothing. */
-(function(){
-  var API = (window.JOSHRIX_API_BASE || '');
-  var esc = function(x){ return String(x == null ? '' : x).replace(/[<>&"]/g, function(c){ return ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'})[c]; }); };
-  var key = function(){ try { return sessionStorage.getItem('jx.modKey') || ''; } catch(e){ return ''; } };
-  var list = document.getElementById('failList');
-  var msg = document.getElementById('failMsg');
-
-  function load(){
-    fetch(API + '/api/admin-stats', { headers: { 'x-admin-key': key() } })
-      .then(function(r){ return r.json().then(function(j){ return { ok: r.ok, j: j }; }); })
-      .then(function(res){
-        if (!res.ok) { list.textContent = '⚠ ' + (res.j.error || 'could not load'); return; }
-        var f = res.j.failures || { total: 0, groups: [] };
-        if (!f.total) { list.innerHTML = '<b style="color:var(--signal)">Nothing has failed in the last 24 hours.</b>'; return; }
-        list.innerHTML = '<b>' + esc(f.total) + ' failure(s) across ' + esc(f.groups.length) + ' operation(s)</b>'
-          + f.groups.map(function(g){
-              return '<div style="padding:.35rem 0;border-bottom:1px solid var(--stroke,#26263a)">'
-                + '<code>' + esc(g.operation) + '</code> · ' + esc(g.category) + ' · <b>' + esc(g.count) + '</b>'
-                + ' · last ' + esc(g.lastSeen)
-                + '<br><span style="opacity:.8">ref <code>' + esc(g.latestReference) + '</code> — ' + esc(g.latestMessage) + '</span></div>';
-            }).join('');
-      })
-      .catch(function(){ list.textContent = '⚠ Could not reach the admin bridge'; });
-  }
-
-  document.getElementById('btnFailRef').addEventListener('click', function(){
-    var ref = (document.getElementById('failRef').value || '').trim().toLowerCase();
-    if (!/^[0-9a-f]{8}$/.test(ref)) { msg.textContent = '⚠ A reference is 8 hexadecimal characters'; return; }
-    msg.textContent = 'Looking up…';
-    fetch(API + '/api/admin-stats?reference=' + encodeURIComponent(ref), { headers: { 'x-admin-key': key() } })
-      .then(function(r){ return r.json().then(function(j){ return { ok: r.ok, j: j }; }); })
-      .then(function(res){
-        if (!res.ok) { msg.textContent = '⚠ ' + (res.j.error || 'lookup failed'); return; }
-        if (!res.j.found) { msg.textContent = res.j.note || 'Not found'; return; }
-        var f = res.j.failures[0];
-        msg.innerHTML = '<code>' + esc(f.operation) + '</code> · ' + esc(f.category) + ' · ' + esc(f.at) + '<br><span style="opacity:.8">' + esc(f.message) + '</span>';
-      })
-      .catch(function(){ msg.textContent = '⚠ Could not reach the admin bridge'; });
-  });
-
-  document.getElementById('btnFailRefresh').addEventListener('click', load);
-  (function waitForKey(){ if (!key()) { setTimeout(waitForKey, 1500); return; } load(); })();
-})();
-</script>
+<script src="/assets/p/admin-9.js"></script>
 
 <h2 class="jx reveal">Operator Diagnostics <span style="font-size:.7rem;letter-spacing:.1em;color:var(--muted,#9d9db3)">— MARGIN · ACQUISITION · SEO</span></h2>
 <div class="reveal" style="border:1px solid var(--stroke,#26263a);border-radius:14px;padding:1.1rem 1.2rem;margin-bottom:2rem">
@@ -699,57 +204,7 @@
   </div>
   <div id="diagOut" style="display:grid;gap:.8rem;margin-top:1rem"></div>
 </div>
-<script>
-(function(){
-  var API = (window.JOSHRIX_API_BASE || '');
-  var keyHdr = function(){ var k = ''; try { k = sessionStorage.getItem('jx.modKey') || ''; } catch(e){} return { 'x-moderation-key': k }; };
-  var esc = function(s){ return String(s == null ? '' : s).replace(/[<>&"]/g, function(c){ return ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'})[c]; }); };
-  var money = function(m){ return '£' + (Number(m || 0) / 100).toFixed(2); };
-
-  function panel(title, bodyHtml){
-    return '<div style="border:1px solid var(--stroke,#26263a);border-radius:10px;padding:.7rem .9rem">'
-      + '<b style="font-family:var(--mono,monospace);font-size:.8rem;letter-spacing:.08em">' + esc(title) + '</b>'
-      + '<div style="font-size:.85rem;color:var(--muted,#9d9db3);margin-top:.4rem">' + bodyHtml + '</div></div>';
-  }
-  function get(url, headers){
-    return fetch(API + url, { headers: headers || {} })
-      .then(function(r){ return r.json().then(function(j){ return { ok: r.ok, code: r.status, j: j }; }); })
-      .catch(function(){ return { ok: false, code: 0, j: { error: 'could not reach the server' } }; });
-  }
-
-  document.getElementById('btnDiag').addEventListener('click', function(){
-    var out = document.getElementById('diagOut');
-    out.innerHTML = '<p style="color:var(--muted,#9d9db3)">Running…</p>';
-    Promise.all([
-      get('/api/economy', keyHdr()),
-      get('/api/traffic?days=30', keyHdr()),
-      get('/api/seo-health'),
-    ]).then(function(res){
-      var html = '';
-
-      var e = res[0];
-      html += panel('MARGIN — /api/economy', !e.ok
-        ? '⚠ ' + esc(e.j.error || ('HTTP ' + e.code))
-        : 'worst alert <b>' + esc(e.j.summary.worstAlert) + '</b> · price floors '
-          + (e.j.summary.floorsHolding ? 'holding' : '<b style="color:#f87171">BREACHED</b>')
-          + ' · fixed overhead ' + money(e.j.summary.fixedMonthlyOverheadMinor) + '/mo'
-          + (e.j.summary.repricesNeeded.length ? ' · reprice: <b>' + esc(e.j.summary.repricesNeeded.join(', ')) + '</b>' : ' · no reprice needed'));
-
-      var tr = res[1];
-      html += panel('ACQUISITION — /api/traffic (30d)', !tr.ok
-        ? '⚠ ' + esc(tr.j.error || ('HTTP ' + tr.code))
-        : esc(JSON.stringify(tr.j).slice(0, 400)));
-
-      var s = res[2];
-      html += panel('SEO — /api/seo-health', !s.ok
-        ? '⚠ ' + esc(s.j.error || ('HTTP ' + s.code))
-        : esc(JSON.stringify(s.j).slice(0, 400)));
-
-      out.innerHTML = html;
-    });
-  });
-})();
-</script>
+<script src="/assets/p/admin-10.js"></script>
 <h2 class="jx reveal">Growth Briefs <span style="font-size:.7rem;letter-spacing:.1em;color:var(--muted,#9d9db3)">— WHAT THE CONTENT AGENT IS STEERED BY</span></h2>
 <div class="reveal" style="border:1px solid var(--stroke,#26263a);border-radius:14px;padding:1.1rem 1.2rem;margin-bottom:2rem">
   <p style="font-size:.88rem;color:var(--muted,#9d9db3);margin:0 0 .8rem">An approved Growth Brief tells the Content Agent <em>who</em> a post is for, what it is trying to achieve, and which claims to avoid. With no brief in force the agent writes exactly what it always wrote — that is the intended default, not a fault. A brief is frozen once approved: to change it, approve a higher <code>brief_version</code>. Briefs are written by hand for now; the detection stage that would propose them does not exist yet.</p>
@@ -763,106 +218,7 @@
     <span id="briefMsg" style="font-size:.85rem;color:var(--muted,#9d9db3)"></span>
   </div>
 </div>
-<script>
-/* The Growth Brief desk. Everything here is key-gated at /api/growth-brief; this
-   screen only displays and submits — every rule about what a valid brief is, and
-   who may approve one, is enforced server-side. */
-(function(){
-  var API = (window.JOSHRIX_API_BASE || '');
-  var esc = function(x){ return String(x == null ? '' : x).replace(/[<>&"]/g, function(c){ return ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'})[c]; }); };
-  var key = function(){ try { return sessionStorage.getItem('jx.modKey') || ''; } catch(e){ return ''; } };
-  var force = document.getElementById('briefInForce');
-  var list = document.getElementById('briefList');
-  var msg = document.getElementById('briefMsg');
-
-  function loadInForce(){
-    /* 204 is the normal answer, so it is reported as baseline rather than as a
-       failure — the one state an operator must not misread. */
-    fetch(API + '/api/growth-brief?channel=seo', { headers: { 'x-admin-key': key() } })
-      .then(function(r){
-        if (r.status === 204) { force.innerHTML = '<strong>No brief in force.</strong> The Content Agent is on baseline behaviour — the editorial calendar, as before.'; return null; }
-        if (!r.ok) return r.json().then(function(j){ force.textContent = '⚠ ' + (j.error || ('HTTP ' + r.status)); return null; });
-        return r.json();
-      })
-      .then(function(j){
-        if (!j || !j.brief) return;
-        var b = j.brief;
-        force.innerHTML = '<strong>In force:</strong> ' + esc(b.brief_id) + ' v' + esc(b.brief_version)
-          + ' · ' + esc(b.market) + '/' + esc(b.locale)
-          + ' · expires ' + esc(b.expires_at)
-          + '<br><span style="color:var(--muted,#9d9db3)">Objective: ' + esc(b.objective) + ' — audience: ' + esc(b.audience) + '</span>';
-      })
-      .catch(function(){ force.textContent = '⚠ Could not reach the brief desk'; });
-  }
-
-  function loadList(){
-    fetch(API + '/api/growth-brief?list=1', { headers: { 'x-admin-key': key() } })
-      .then(function(r){ return r.json().then(function(j){ return { ok: r.ok, j: j }; }); })
-      .then(function(res){
-        if (!res.ok) { list.textContent = '⚠ ' + (res.j.error || 'could not load the archive'); return; }
-        var rows = res.j.briefs || [];
-        if (!rows.length) { list.textContent = 'No briefs have been approved yet.'; return; }
-        list.innerHTML = rows.map(function(b){
-          var withdraw = b.status === 'approved'
-            ? ' <button class="btn btn-ghost btn-sm jxWithdraw" data-id="' + esc(b.briefId) + '" data-v="' + esc(b.briefVersion) + '" style="padding:.1rem .5rem;font-size:.72rem">withdraw</button>'
-            : '';
-          return '<div style="padding:.35rem 0;border-bottom:1px solid var(--stroke,#26263a)">'
-            + '<code>' + esc(b.briefId) + ' v' + esc(b.briefVersion) + '</code> · ' + esc(b.status)
-            + ' · ' + esc(b.market) + '/' + esc(b.locale)
-            + ' · score ' + esc(b.opportunityScore) + ' / confidence ' + esc(b.confidence)
-            + ' · expires ' + esc(b.expiresAt)
-            + ' · steered ' + esc(b.artefacts == null ? 0 : b.artefacts) + ' item(s)' + withdraw
-            + (b.objective ? '<br><span style="opacity:.8">' + esc(b.objective) + '</span>' : '')
-            + '</div>';
-        }).join('');
-        Array.prototype.forEach.call(list.querySelectorAll('.jxWithdraw'), function(btn){
-          btn.addEventListener('click', function(){
-            msg.textContent = 'Withdrawing…';
-            fetch(API + '/api/growth-brief', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-admin-key': key() },
-              body: JSON.stringify({ archive: { briefId: btn.getAttribute('data-id'), briefVersion: Number(btn.getAttribute('data-v')) } }) })
-              .then(function(r){ return r.json().then(function(j){ return { ok: r.ok, j: j }; }); })
-              .then(function(res){ msg.textContent = res.ok ? '✓ Withdrawn' : '⚠ ' + (res.j.error || 'failed'); loadList(); loadInForce(); })
-              .catch(function(){ msg.textContent = '⚠ Could not reach the brief desk'; });
-          });
-        });
-      })
-      .catch(function(){ list.textContent = '⚠ Could not reach the brief desk'; });
-  }
-
-  document.getElementById('btnApproveBrief').addEventListener('click', function(){
-    var raw = document.getElementById('briefJson').value.trim();
-    if (!raw) { msg.textContent = '⚠ Paste a brief first'; return; }
-    var parsed;
-    /* Parsed here only to catch a typo before a round trip. The contract itself
-       is checked server-side, where it cannot be skipped. */
-    try { parsed = JSON.parse(raw); } catch (e) { msg.textContent = '⚠ That is not valid JSON: ' + e.message; return; }
-    var btn = this; btn.disabled = true; msg.textContent = 'Validating against Growth Brief v1…';
-    fetch(API + '/api/growth-brief', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-admin-key': key() },
-      body: JSON.stringify({ brief: parsed }) })
-      .then(function(r){ return r.json().then(function(j){ return { ok: r.ok, status: r.status, j: j }; }); })
-      .then(function(res){
-        btn.disabled = false;
-        if (res.ok) {
-          msg.textContent = '✓ ' + (res.j.result === 'duplicate' ? 'Already approved, unchanged' : 'Approved and frozen') + ': ' + res.j.briefId + ' v' + res.j.briefVersion;
-          loadList(); loadInForce();
-          return;
-        }
-        /* 422 carries the exact field failures, which is the only useful reply
-           to "it did not work". */
-        var detail = (res.j.issues || []).map(function(i){ return i.path + ': ' + i.message; })
-          .concat(res.j.failures || []).join(' · ');
-        msg.innerHTML = '⚠ ' + esc(res.j.error || ('HTTP ' + res.status)) + (detail ? '<br><span style="opacity:.8">' + esc(detail) + '</span>' : '');
-      })
-      .catch(function(){ btn.disabled = false; msg.textContent = '⚠ Could not reach the brief desk'; });
-  });
-
-  document.getElementById('btnRefreshBriefs').addEventListener('click', function(){ loadList(); loadInForce(); });
-
-  /* The panel waits for the admin key rather than firing a guaranteed 401 — the
-     same pattern the stats block above uses. */
-  (function waitForKey(){ if (!key()) { setTimeout(waitForKey, 1500); return; } loadInForce(); loadList(); })();
-})();
-</script>
+<script src="/assets/p/admin-11.js"></script>
 
 <h2 class="jx reveal">Content Agent <span style="font-size:.7rem;letter-spacing:.1em;color:var(--muted,#9d9db3)">— SEO BLOG ON AUTOPILOT</span></h2>
 <div class="reveal" style="border:1px solid var(--stroke,#26263a);border-radius:14px;padding:1.1rem 1.2rem;margin-bottom:2rem">
@@ -874,76 +230,8 @@
     <span id="blogMsg" style="font-size:.85rem;color:var(--muted,#9d9db3)"></span>
   </div>
 </div>
-<script>
-(function(){
-  var API = (window.JOSHRIX_API_BASE || '');
-  document.getElementById('btnWritePost').addEventListener('click', function(){
-    var k = ''; try { k = sessionStorage.getItem('jx.modKey') || ''; } catch(e){}
-    var msg = document.getElementById('blogMsg');
-    var btn = document.getElementById('btnWritePost');
-    btn.disabled = true;
-    msg.textContent = 'The Content Agent is writing… (up to a minute)';
-    fetch(API + '/api/blog-agent', { method:'POST', headers:{ 'Content-Type':'application/json', 'x-admin-key': k },
-      body: JSON.stringify({ topic: document.getElementById('blogTopic').value.trim() || undefined }) })
-      .then(function(r){ return r.json().then(function(j){ return { ok:r.ok, j:j }; }); })
-      .then(function(res){
-        btn.disabled = false;
-        var escB = function(x){ return String(x == null ? '' : x).replace(/[<>&"]/g, function(c){ return ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'})[c]; }); };
-        msg.innerHTML = res.ok
-          ? '✓ Published: <a href="' + escB(res.j.url) + '" target="_blank" rel="noopener" style="color:var(--signal)">' + escB(res.j.title) + '</a> (' + escB(res.j.provider) + ')'
-          : '⚠ ' + escB(res.j.error || 'failed') + (res.j.detail ? ' — ' + escB(res.j.detail) : '');
-      })
-      .catch(function(){ btn.disabled = false; msg.textContent = '⚠ Could not reach the Content Agent'; });
-  });
-})();
-</script>
-<script>
-/* Real platform stats — loaded with the admin key once the bridge is unlocked. */
-(function(){
-  function loadStats(){
-    var key = '';
-    try { key = sessionStorage.getItem('jx.modKey') || ''; } catch(e){}
-    if (!key) { setTimeout(loadStats, 1500); return; }
-    fetch('/api/admin-stats', { headers: { 'x-admin-key': key } })
-      .then(function(r){ return r.ok ? r.json() : null; })
-      .then(function(j){
-        if (!j) return;
-        var g = j.games || {}, m = j.money || {};
-        var set = function(id, v, barId, pct){ var el = document.getElementById(id); if (el) el.textContent = Number(v || 0).toLocaleString(); var b = document.getElementById(barId); if (b) b.style.width = Math.min(100, pct) + '%'; };
-        set('sGames', g.games_total, 'sGamesBar', Number(g.games_total || 0) * 5);
-        document.getElementById('sGamesRead').textContent = (g.games_rejected || 0) + ' REJECTED LIFETIME';
-        set('sPending', g.games_pending, 'sPendingBar', Number(g.games_pending || 0) * 10);
-        set('sApproved', g.games_approved, 'sApprovedBar', Number(g.games_approved || 0) * 5);
-        set('sPlays', g.plays_total, 'sPlaysBar', Number(g.plays_total || 0) / 5);
-        set('sWallets', g.wallets, 'sWalletsBar', Number(g.wallets || 0) * 2);
-        /* THE ONE ITEM COSTING MONEY TODAY, made visible. The Revoke control
-           has always been there; what was missing was any reason to look at
-           it. Only shown when there is something to say. */
-        (function(){
-          var warn = document.getElementById('testerWarn');
-          if (!warn) return;
-          var n = Number(g.testers || 0);
-          if (!n) { warn.style.display = 'none'; return; }
-          var held = Number(g.tester_acu_held || 0);
-          var refilled = Number(g.testers_refilled || 0);
-          var last = g.tester_last_refill ? String(g.tester_last_refill) : null;
-          warn.style.display = 'block';
-          warn.innerHTML = '<b>' + n.toLocaleString() + ' tester wallet' + (n === 1 ? '' : 's')
-            + ' can refill for free</b> — holding ' + held.toLocaleString() + ' ACUs right now.'
-            + (refilled ? ' ' + refilled.toLocaleString() + ' ' + (refilled === 1 ? 'has' : 'have') + ' already refilled'
-                + (last ? ', most recently ' + last.replace('T', ' ').slice(0, 16) : '') + '.' : '')
-            + '<br><span style="opacity:.85">This is the only free AI on the platform and it is real provider spend. Use <b>Revoke tester</b> below on any you no longer need; a wallet that has purchased is locked and cannot be reclassified either way.</span>';
-        })();
-        document.getElementById('sWalletsRead').textContent = 'ACU OUTSTANDING: ' + Number(g.acu_outstanding || 0).toLocaleString();
-        set('sDist', g.dist_requests, 'sDistBar', Number(g.dist_requests || 0) * 10);
-        set('sMoney', m.events, 'sMoneyBar', Number(m.events || 0) * 5);
-        document.getElementById('sMoneyRead').textContent = 'ACU CREDITED VIA STRIPE: ' + Number(m.acu_credited || 0).toLocaleString();
-        set('sFounders', m.founders, 'sFoundersBar', Number(m.founders || 0) * 10);
-      }).catch(function(){});
-  }
-  loadStats();
-})();
-</script>
+<script src="/assets/p/admin-12.js"></script>
+<script src="/assets/p/admin-13.js"></script>
 </main>
 <footer class="jx">
   <div class="foot-grid">
@@ -980,7 +268,5 @@
 <script src="assets/pixels.js"></script>
 <script src="assets/consent.js" defer></script>
 <script src="assets/site.js"></script>
-<script>
-</script>
 </body>
 </html>

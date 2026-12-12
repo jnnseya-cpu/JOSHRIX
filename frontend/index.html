@@ -747,43 +747,7 @@ footer{position:relative;z-index:2;border-top:1px solid var(--line);background:v
   <div class="worlds" id="realWorlds">
     <p class="sec-sub" id="worldsEmpty" style="display:none">Nothing has cleared review yet. Approved games appear here automatically — in the meantime the three games at the top of this page are playable, and <a href="studio.html" style="color:var(--signal)">the Studio is open</a>.</p>
   </div>
-  <script>
-  /* Real data only. This grid renders whatever /api/arcade returns and nothing
-     else — there is no placeholder card, which is why the section was visibly
-     empty rather than quietly padded, and why it is worth fixing at the source
-     rather than here. */
-  (function () {
-    var API = (window.JOSHRIX_API_BASE || '');
-    var esc = function (t) { return String(t == null ? '' : t).replace(/[<>&"]/g, function (c) { return ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'})[c]; }); };
-    fetch(API + '/api/arcade').then(function (r) { return r.json(); }).then(function (j) {
-      var games = (j && j.games) || [];
-      var box = document.getElementById('realWorlds');
-      if (!games.length) { document.getElementById('worldsEmpty').style.display = 'block'; return; }
-      games.slice(0, 6).forEach(function (g, i) {
-        var a = document.createElement('a');
-        /* NOT 'world reveal'. The IntersectionObserver that turns .reveal into
-           .in runs once at load, before this fetch resolves, so a card created
-           here is never observed and stays at opacity:0 forever. The section
-           would have looked empty even with a full arcade behind it — which is
-           why this was invisible: the bug needed games to show itself, and
-           there have never been any. The class is added on the next frame so
-           the transition still plays. */
-        a.className = 'world reveal';
-        a.href = 'play/' + encodeURIComponent(g.id);
-        a.style.textDecoration = 'none';
-        a.innerHTML =
-          '<div class="art art-' + ((i % 3) + 1) + '"></div><div class="veil"></div>' +
-          '<div class="live"><span class="dot"></span>LIVE · ' + Number(g.plays || 0).toLocaleString() + ' plays</div>' +
-          '<div class="meta"><span class="genre">Forged in the Studio</span>' +
-          '<h3>' + esc(g.title || 'Untitled world') + '</h3>' +
-          '<p class="desc">' + esc((g.summary || '').slice(0, 120)) + '</p>' +
-          '<span class="enter">Enter World <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div>';
-        box.appendChild(a);
-        requestAnimationFrame(function () { a.classList.add('in'); });
-      });
-    }).catch(function () { document.getElementById('worldsEmpty').style.display = 'block'; });
-  })();
-  </script>
+  <script src="/assets/p/index-1.js"></script>
 </section>
 
 <section id="create">
@@ -831,93 +795,8 @@ footer{position:relative;z-index:2;border-top:1px solid var(--line);background:v
   </div>
 </footer>
 
-<script>
-(() => {
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  /* The starfield, the meteor spawner and the cursor glow that lived here are
-     gone. The design system had set #stars, .aurora and #cursorGlow to
-     display:none, but this script kept building 220 star objects, running a
-     requestAnimationFrame loop over them for the life of every session and
-     holding two mousemove listeners open — all of it painting into a canvas
-     nobody could see. Hiding the element does not stop the work. */
-
-  /* ---- card hover position (still drawn: the cards use it) ---- */
-  document.querySelectorAll('.card').forEach(card => {
-    card.addEventListener('mousemove', e => {
-      const r = card.getBoundingClientRect();
-      card.style.setProperty('--mx', (e.clientX - r.left) + 'px');
-      card.style.setProperty('--my', (e.clientY - r.top) + 'px');
-    });
-  });
-
-  /* ---- scroll reveal ---- */
-  const io = new IntersectionObserver(es => es.forEach(e => {
-    if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
-  }), { threshold: 0.12 });
-  document.querySelectorAll('.reveal').forEach(el => io.observe(el));
-
-  /* ---- animated stat counters ----
-     Only elements carrying data-count animate. The £0.32 figure is a price and
-     is written out in the markup: counting up to a currency value reads as a
-     slot machine, and +el.dataset.count on an element without the attribute is
-     NaN, which is how a real number becomes the text "NaN" on a live page. */
-  const fmt = n => n >= 1000 ? n.toLocaleString('en-GB') : String(n);
-  const so = new IntersectionObserver(es => es.forEach(e => {
-    if (!e.isIntersecting) return;
-    so.unobserve(e.target);
-    const el = e.target, target = +el.dataset.count, suf = el.dataset.suffix || '', pre = el.dataset.prefix || '';
-    if (reduced) { el.textContent = pre + fmt(target) + suf; return; }
-    const t0 = performance.now(), dur = 1400;
-    (function step(now) {
-      const p = Math.min((now - t0) / dur, 1);
-      el.textContent = pre + fmt(Math.round(target * (1 - Math.pow(1 - p, 4)))) + suf;
-      if (p < 1) requestAnimationFrame(step);
-    })(t0);
-  }), { threshold: 0.6 });
-  document.querySelectorAll('.stat .num[data-count]').forEach(el => so.observe(el));
-
-  /* ---- the hero's playable game ----
-     The poster is a real captured frame; the iframe is only created on click,
-     so visiting the page does not download a game engine and three megabytes of
-     models for someone who is just reading. */
-  const frame = document.getElementById('playFrame');
-  const poster = document.getElementById('playPoster');
-  const posterImg = document.getElementById('playPosterImg');
-  const title = document.getElementById('playTitle');
-  const NAMES = { 'midnight-post': 'Midnight Post', 'dino-island': 'Dino Island', 'wonderverse': 'WonderVerse' };
-
-  function play(id) {
-    const f = document.createElement('iframe');
-    f.src = 'games/' + id + '.html';
-    f.title = NAMES[id] + ' — a game running on the JOSHRIX 3D runtime';
-    f.allow = 'autoplay; fullscreen; gamepad';
-    frame.innerHTML = '';
-    frame.appendChild(f);
-    frame.dataset.playing = id;
-  }
-
-  if (poster) poster.addEventListener('click', () => play(poster.dataset.game));
-
-  document.querySelectorAll('.play-switch button').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const id = btn.dataset.game;
-      document.querySelectorAll('.play-switch button')
-        .forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
-      /* Switching while a game is running swaps the running game. Switching
-         before that only re-dresses the poster, so a visitor can look at all
-         three without loading any of them. */
-      if (frame.dataset.playing) { play(id); return; }
-      poster.dataset.game = id;
-      posterImg.src = 'assets/posters/' + id + '.webp';
-      posterImg.alt = 'A frame from ' + btn.dataset.title + ', running on the JOSHRIX 3D runtime.';
-      title.textContent = btn.dataset.title;
-    });
-  });
-
-})();
-</script>
-<script>if('serviceWorker' in navigator && location.protocol==='https:'){addEventListener('load',()=>{navigator.serviceWorker.register('/sw.js').catch(()=>{})})}</script>
+<script src="/assets/p/index-2.js"></script>
+<script src="/assets/p/index-3.js"></script>
 <script src="assets/install.js" defer></script>
 <script src="assets/identity.js" defer></script>
 <script src="assets/appnav.js"></script>

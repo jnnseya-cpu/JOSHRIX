@@ -65,20 +65,49 @@ now backs all of them. Low severity over a network and already bounded by
 | Publish forgery | A build with no forge hold behind it cannot be published (proven in t52). |
 | Secrets in responses | Redaction before any error is logged or returned; t32 scans the tree and git history. |
 
-## Still open — these are real
+## Closed since — 12 Dec 2026, second pass
 
-1. **`'unsafe-inline'` for scripts.** 42 inline `<script>` blocks make it
-   unavoidable today. The CSP constrains *where* code loads from, not injected
-   inline code. Removing it needs nonces and a refactor of every page.
-2. **Anonymous wallets.** A wallet never claimed by a signed-in account is still
-   actionable by anyone holding its id. Binding every wallet at creation would
-   close it and would change the anonymous Studio flow.
-3. **Wallet ids in query strings.** Now authorisation is enforced the exposure
-   matters far less, but ids still leak into logs and history. They should move
-   to headers or the request body.
-4. **Never penetration-tested.** Everything here is code review and automated
+### 1. `'unsafe-inline'` for scripts — CLOSED
+All 42 inline `<script>` blocks were extracted to `frontend/assets/p/`, the one
+inline event handler (`onsubmit="return false"`) became a listener, and empty
+`<script></script>` shells were removed — an empty inline script is still an
+inline script to the CSP. The single block that **cannot** be external, the
+importmap in `play3d.html`, is allowed by a `sha256-` hash instead.
+
+`script-src` is now `'self'` plus that one hash plus three named origins on the
+site, and `'self'` plus the hash with **no external origin at all** for games.
+No `'unsafe-inline'` anywhere.
+
+Verified by rendering all 33 pages in Chromium under the production policy: **0
+violations**. Server-rendered pages (`blog-html`, `play-html`, `features-hub`)
+needed no nonces — they emit only external scripts and `application/ld+json`,
+which a browser does not execute; confirmed with a live probe rather than
+assumed.
+
+### 2. Anonymous wallets — CLOSED
+`/api/topup` now requires a signed-in buyer and binds the wallet to that account
+at purchase, so **no new wallet can hold money without an owner**. This is not a
+change to what the product does: a wallet starts at zero, there is no free AI,
+so paying is the only thing that makes a wallet worth stealing.
+
+Wallets that reached that state before today are refused for spending — ACUs are
+money — with the recovery in the message: signing in with the address that paid
+claims the wallet and its balance. An **empty** unbound wallet still works, since
+there is nothing to steal.
+
+### 3. Wallet ids in query strings — CLOSED for new traffic
+`growth-analytics`, `forge-result` and `game-html` now read the id from an
+`x-wallet-id` header, and the frontend sends it that way. The query form is still
+accepted so links already in the wild keep working, so old URLs can still carry
+an id — but nothing new produces one.
+
+## Still open — these are real, and none of them is code
+
+1. **Never penetration-tested.** Everything here is code review and automated
    testing against a local database. No one has attacked the running site.
 5. **No WAF, no bot protection, no DDoS mitigation** beyond what the host
    provides by default.
 6. **Account security rests on Firebase** and the user's own password hygiene.
-   No MFA is enforced on creator accounts.
+   No MFA is enforced on creator accounts. Firebase supports it, but it needs
+   the Identity Platform upgrade and an enrolment flow — a product and billing
+   decision, not a patch.

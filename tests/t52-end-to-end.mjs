@@ -26,6 +26,18 @@
 import fs from "node:fs";
 import path from "node:path";
 import { startPostgres, makeSqlClient, postgresAvailable } from "./_realdb.mjs";
+import { createRequire } from "node:module";
+
+/* A REAL SIGNED-IN CREATOR. Since 12 Dec 2026 a funded wallet must belong to an
+   account, so the ordinary flow below is an authenticated one — which is what a
+   real customer does. The stub mints a genuine RSA-signed token and stubs only
+   the certificate fetch, so every check api/_auth.ts makes (alg pin, aud, iss,
+   exp, signature) runs for real. */
+const require_ = createRequire(import.meta.url);
+const stub = require_("./_authstub.js");
+const fb = require_("./build/shared/firebase.js");
+const OWNER_UID = "uid-e2e-owner";
+const AUTH = () => stub.authHeader(fb.FIREBASE_PROJECT_ID, { sub: OWNER_UID, email: "e2e@test.local" });
 
 const ROOT = process.env.JOSHRIX_ROOT || process.cwd();
 let pass = 0, fail = 0;
@@ -65,6 +77,7 @@ if (!pg) { console.error("FAIL: could not start a throwaway PostgreSQL cluster."
 
 process.env.DATABASE_URL = pg.url;
 const sql = await makeSqlClient(pg.url);
+stub.install();
 
 const led = await import("./build/api/_ledger.js");
 led.__setDbForTests(sql);
@@ -78,7 +91,7 @@ try {
   {
     await led.ensureSchema(sql);
     await led.ensureGameSchema(sql);
-    await sql`INSERT INTO wallets (id, balance, email) VALUES (${WALLET}, 0, ${"e2e@test.local"})`;
+    await sql`INSERT INTO wallets (id, balance, email, firebase_uid) VALUES (${WALLET}, 0, ${"e2e@test.local"}, ${OWNER_UID})`;
     const w = await led.getWallet(sql, WALLET);
     t("the wallet is created", !!w, JSON.stringify(w));
     t("and holds ZERO ACUs — no free AI", Number(w.balance) === 0, String(w && w.balance));
@@ -145,6 +158,7 @@ try {
     const before = Number((await led.getWallet(sql, WALLET)).balance);
     const res = await call(forge, {
       method: "POST", headers: {}, query: {},
+      headers: AUTH(),
       body: { prompt: "A calm puzzle game where you match falling leaves by colour. Three lives, rising speed.",
               walletId: WALLET, title: "Leaf Match" },
     });
@@ -179,13 +193,13 @@ try {
     let done = false, slices = 0;
     while (!done && slices < 12) {
       slices++;
-      const w = await call(worker, { method: "POST", headers: {}, query: {}, body: { ticket: TICKET, walletId: WALLET } });
+      const w = await call(worker, { method: "POST", headers: AUTH(), query: {}, body: { ticket: TICKET, walletId: WALLET } });
       if (w.code !== 200) { t("the worker advances the job", false, `HTTP ${w.code} ${JSON.stringify(w.body).slice(0, 140)}`); break; }
       done = !!w.body?.done || w.body?.status === "done" || w.body?.status === "failed";
     }
     t(`the forge job reaches a conclusion (${slices} slice(s))`, done, `after ${slices} slices`);
 
-    const got = await call(result, { method: "GET", headers: {}, query: { ticket: TICKET, w: WALLET } });
+    const got = await call(result, { method: "GET", headers: AUTH(), query: { ticket: TICKET, w: WALLET } });
     t("the finished build can be collected", got.code === 200 && got.body?.ready === true,
       `HTTP ${got.code} ${JSON.stringify(got.body).slice(0, 180)}`);
     const builtHtml = got.body?.html;
@@ -289,15 +303,45 @@ try {
     const spy = await call(analytics, { method: "GET", headers: {}, query: { w: VICTIM } });
     t("nor their campaign figures", spy.code === 401 || spy.code === 403, `HTTP ${spy.code}`);
 
+    /* AN UNBOUND WALLET WITH MONEY is the case /api/topup now prevents at the
+       source. These are the ones that got there first, and ACUs are money, so
+       they are refused — with the recovery in the message rather than a dead
+       end. */
+    const ORPHAN = "w-orphan" + Date.now().toString(36).slice(-6);
+    await sql`INSERT INTO wallets (id, balance) VALUES (${ORPHAN}, 2500)`;
+    const orphanSpend = await call(forge, {
+      method: "POST", headers: {}, query: {},
+      body: { prompt: "Spending an unclaimed funded wallet.", walletId: ORPHAN, title: "Orphan" },
+    });
+    t("an unbound wallet WITH a balance cannot be spent by a stranger",
+      orphanSpend.code === 401 || orphanSpend.code === 403, `HTTP ${orphanSpend.code}`);
+    t("and the refusal tells the owner how to get it back",
+      /sign in with the email/i.test(JSON.stringify(orphanSpend.body)),
+      JSON.stringify(orphanSpend.body).slice(0, 160));
+    t("the orphan's balance is untouched",
+      Number((await led.getWallet(sql, ORPHAN)).balance) === 2500);
+
     /* And the wallet the test has been using all along is UNBOUND, so the
        anonymous Studio flow is untouched — that is the compatibility promise. */
-    const stillWorks = await call(forge, {
-      method: "POST", headers: {}, query: {},
-      body: { prompt: "An ordinary anonymous forge, which must still work.", walletId: WALLET, title: "Anon" },
+    /* The owner, with their session, is unaffected by any of this. */
+    const ownerStillWorks = await call(forge, {
+      method: "POST", headers: AUTH(), query: {},
+      body: { prompt: "The owner forging their own game, which must still work.", walletId: WALLET, title: "Mine" },
     });
-    t("an unbound Studio wallet still forges without a token",
-      stillWorks.code === 202 || stillWorks.code === 200,
-      `HTTP ${stillWorks.code} ${JSON.stringify(stillWorks.body).slice(0, 120)}`);
+    t("the wallet's OWNER can still forge with their session",
+      ownerStillWorks.code === 202 || ownerStillWorks.code === 200,
+      `HTTP ${ownerStillWorks.code} ${JSON.stringify(ownerStillWorks.body).slice(0, 120)}`);
+
+    /* An EMPTY unbound wallet is untouched: nothing to steal, so the Studio's
+       pre-purchase flow keeps working without a token. */
+    const EMPTY = "w-empty" + Date.now().toString(36).slice(-6);
+    await sql`INSERT INTO wallets (id, balance) VALUES (${EMPTY}, 0)`;
+    const emptyTry = await call(forge, {
+      method: "POST", headers: {}, query: {},
+      body: { prompt: "An empty wallet, refused for having no ACUs rather than for ownership.", walletId: EMPTY, title: "Empty" },
+    });
+    t("an empty unbound wallet is refused for FUNDS, not ownership",
+      emptyTry.code === 402, `HTTP ${emptyTry.code} ${JSON.stringify(emptyTry.body).slice(0, 110)}`);
   }
 
   console.log("\n5. THE MONEY ADDS UP AT THE END");

@@ -175,7 +175,19 @@ console.log('\n== the tag is on every page, and the money events are wired ==');
   const missing = pages.filter((f) => !fs.readFileSync(path.join(ROOT, f), 'utf8').includes('assets/pixels.js'));
   t(`all ${pages.length} pages load pixels.js`, missing.length === 0, missing.join(', '));
 
-  const src = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  /* A page's own scripts moved to assets/p/ on 12 Dec 2026 so the CSP could
+     forbid inline script. The tracking calls did not move pages, only files. */
+  const src = (f) => {
+    let out = fs.readFileSync(path.join(ROOT, f), 'utf8');
+    const dir = path.join(ROOT, 'assets', 'p');
+    const stem = f.replace(/\.html$/, '');
+    if (fs.existsSync(dir)) {
+      for (const g of fs.readdirSync(dir).sort()) {
+        if (new RegExp(`^${stem}-\\d+\\.js$`).test(g)) out += '\n' + fs.readFileSync(path.join(dir, g), 'utf8');
+      }
+    }
+    return out;
+  };
   const WIRED = [
     ['studio.html', 'forge_start'], ['studio.html', 'forge_complete'], ['studio.html', 'publish'],
     ['signup.html', 'sign_up'], ['marketplace.html', 'begin_checkout'],
@@ -242,7 +254,15 @@ console.log('\n== a view count nobody can see is not a view count ==');
   t('the public index returns a view count', /views: views\[/.test(agent));
   const post = fs.readFileSync(path.join(api, 'blog-html.ts'), 'utf8');
   t('the article page shows its own count', /blogViews\(sql, \[slug\]\)/.test(post));
-  const idx = fs.readFileSync(path.join(ROOT, 'blog.html'), 'utf8');
+  /* blog.html's rendering script now lives in assets/p/ — see the note on
+     `src` above. Read the page and its scripts together. */
+  const idxDir = path.join(ROOT, 'assets', 'p');
+  let idx = fs.readFileSync(path.join(ROOT, 'blog.html'), 'utf8');
+  if (fs.existsSync(idxDir)) {
+    for (const g of fs.readdirSync(idxDir).sort()) {
+      if (/^blog-\d+\.js$/.test(g)) idx += '\n' + fs.readFileSync(path.join(idxDir, g), 'utf8');
+    }
+  }
   t('the blog index shows it on each card', /p\.views/.test(idx));
   t('a post with no views yet shows no number rather than "0 views"',
     /v > 0 \?/.test(idx));

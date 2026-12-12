@@ -13,9 +13,15 @@ import { walletAccessDenied } from "./_auth";
 
 export default async function handler(req: any, res: any) {
   res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, x-wallet-id");
   if (req.method !== "GET") return res.status(405).json({ error: "GET only" });
 
-  const walletId = String(req.query?.w ?? "");
+  /* A wallet id in a QUERY STRING reaches browser history, Referer headers,
+     screenshots and server logs. Ownership is enforced now, so a leaked id no
+     longer grants access — but an id in a log still names a person. The header
+     is the supported way to send it; the query form is accepted only so links
+     already in the wild keep working, and nothing new produces one. */
+  const walletId = String(req.headers?.["x-wallet-id"] ?? req.query?.w ?? "");
   if (!walletId) return res.status(400).json({ error: "wallet required" });
 
   const sql = getDb();

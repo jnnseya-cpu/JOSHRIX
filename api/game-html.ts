@@ -23,6 +23,7 @@ import { rateLimit, tooMany, clientIp } from "./_guard";
 
 export default async function handler(req: any, res: any) {
   res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, x-wallet-id");
   if (req.method !== "GET") return res.status(405).json({ error: "GET only" });
 
   const sql = getDb();
@@ -38,7 +39,7 @@ export default async function handler(req: any, res: any) {
   const id = String(req.query?.id ?? "");
   if (!/^g-[a-z0-9-]{3,80}$/.test(id)) return res.status(400).json({ error: "Invalid game id" });
   const preview = String(req.query?.preview ?? "") === "1";
-  const viewerWallet = String(req.query?.w ?? "");   // bearer secret: proves creator or buyer
+  const viewerWallet = String(req.headers?.["x-wallet-id"] ?? req.query?.w ?? "");   // bearer secret: proves creator or buyer
   const adminKey = req.headers?.["x-admin-key"];
   const isAdmin = !!process.env.MODERATION_KEY && adminKey === process.env.MODERATION_KEY;
 

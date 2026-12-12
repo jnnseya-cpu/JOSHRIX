@@ -105,6 +105,7 @@ const fake = (strings, ...vals) => {
 led.__setDbForTests(fake);
 const walletInit = require('./build/api/wallet-init.js').default;
 const adminWallets = require('./build/api/admin-wallets.js').default;
+const { pageSource } = require('./_pagesource.js');
 
 const mkRes = () => { const r = { code: null, body: null };
   r.setHeader = () => {}; r.status = (c) => { r.code = c; return r; };
@@ -276,7 +277,14 @@ console.log('\n== closing an account ==');
     t('and when the most recent free refill happened',
       /max\(last_refill_at\)/.test(stats));
 
-    const admin = fs.readFileSync(path.join(ROOT, 'frontend/admin.html'), 'utf8');
+    /* The admin page's scripts were extracted to frontend/assets/p/ on
+       12 Dec 2026 so the CSP could stop allowing inline script. The behaviour
+       is unchanged; it simply lives in files now, so the page and its scripts
+       are read together. */
+    const adminDir = path.join(ROOT, 'frontend/assets/p');
+    const admin = pageSource(ROOT, 'admin')
+      + fs.readdirSync(adminDir).filter((f) => f.startsWith('admin-'))
+        .map((f) => fs.readFileSync(path.join(adminDir, f), 'utf8')).join('\n');
     t('the wallets panel warns when testers exist',
       /testerWarn/.test(admin) && /can refill for free/.test(admin));
     t('and stays silent when there are none',

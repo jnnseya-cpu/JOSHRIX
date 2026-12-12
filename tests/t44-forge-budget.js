@@ -40,6 +40,18 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
+
+/* Since 12 Dec 2026 the admin page's scripts live in frontend/assets/p/ so the
+   CSP can forbid inline script. Read the page AND its scripts together: the
+   behaviour did not move, only the file it sits in. */
+function adminSource(ROOT_, fs_, path_) {
+  const dir = path_.join(ROOT_, 'frontend/assets/p');
+  let out = fs_.readFileSync(path_.join(ROOT_, 'frontend/admin.html'), 'utf8');
+  for (const f of fs_.readdirSync(dir)) {
+    if (f.startsWith('admin-')) out += '\n' + fs_.readFileSync(path_.join(dir, f), 'utf8');
+  }
+  return out;
+}
 let pass = 0, fail = 0;
 const t = (n, c, d = '') => { c ? (pass++, console.log('  PASS ' + n))
                                 : (fail++, console.log('  FAIL ' + n + (d ? ' :: ' + d : ''))); };
@@ -304,7 +316,7 @@ console.log('\nTHE SELF-TEST PROBES WHAT PRODUCTION ACTUALLY RUNS');
     /answered: names\.filter/.test(st) && /wouldShip: names\.filter/.test(st),
     'all three answering and none shipping is the exact failure the old probe could not describe');
 
-  const admin = fs.readFileSync(path.join(ROOT, 'frontend/admin.html'), 'utf8');
+  const admin = adminSource(ROOT, fs, path);
   t('and it is REACHABLE — /admin has a button per lane',
     /forge-selftest\?mode=/.test(admin) && /btnSelf3d/.test(admin),
     'the tool that answers the dominant blocker was linked from no page at all');

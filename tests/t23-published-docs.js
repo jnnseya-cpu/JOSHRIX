@@ -18,6 +18,7 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = process.env.JOSHRIX_ROOT || process.cwd();
+const { pageSource } = require('./_pagesource.js');
 const SPECS = path.join(ROOT, 'frontend', 'specs');
 const DOCS = path.join(ROOT, 'docs');
 
@@ -38,8 +39,8 @@ for (const f of published) {
 }
 
 console.log('\n== the docs page cannot link to a document that is not there ==');
-const docPage = fs.readFileSync(path.join(ROOT, 'frontend', 'doc.html'), 'utf8');
-const indexPage = fs.readFileSync(path.join(ROOT, 'frontend', 'docs.html'), 'utf8');
+const docPage = pageSource(ROOT, 'doc');
+const indexPage = pageSource(ROOT, 'docs');
 
 // doc.html carries an allowlist; anything outside it silently falls back to INDEX
 const allowedBlock = /ALLOWED\s*=\s*\[([^\]]*)\]/.exec(docPage);

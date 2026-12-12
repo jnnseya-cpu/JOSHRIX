@@ -148,16 +148,33 @@ export async function walletAccessDenied(
 ): Promise<{ status: number; error: string } | null> {
   if (!sql || !walletId) return null;
   let bound: string | null = null;
+  let balance = 0;
   try {
-    const rows = (await sql`SELECT firebase_uid FROM wallets WHERE id = ${walletId}`) as Array<{ firebase_uid: string | null }>;
+    const rows = (await sql`SELECT firebase_uid, balance FROM wallets WHERE id = ${walletId}`) as Array<{ firebase_uid: string | null; balance: number | string }>;
     if (!rows.length) return null;                 // unknown wallet: the caller's own 401/404 is the better answer
     bound = rows[0].firebase_uid ?? null;
+    balance = Number(rows[0].balance ?? 0);
   } catch {
     /* A failed lookup must not become an open door. If the wallets table cannot
        be read, nothing can be authorised against it. */
     return { status: 503, error: "Wallet ownership could not be verified right now. Try again shortly." };
   }
-  if (!bound) return null;                         // anonymous wallet, unchanged behaviour
+  if (!bound) {
+    /* AN UNBOUND WALLET WITH MONEY IN IT IS THE ONE CASE THIS GUARD CANNOT
+       SECURE, because there is no account to prove anything against.
+       /api/topup now requires a signed-in buyer, so no new wallet can reach
+       this state. These are the ones that got there first.
+       Refused rather than allowed — ACUs are money — but with the recovery in
+       the message: signing in with the address that paid claims the wallet
+       through claimWalletForUid, and the balance comes with it. */
+    if (balance > 0) {
+      return {
+        status: 401,
+        error: "This wallet holds a balance but is not linked to an account yet. Sign in with the email address you paid with and it will be claimed automatically, balance included.",
+      };
+    }
+    return null;                                   // empty anonymous wallet: nothing to steal, unchanged
+  }
 
   const caller = await callerIdentity(req);
   if (!caller) {

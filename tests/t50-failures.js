@@ -27,6 +27,18 @@ const path = require('path');
 const obs = require('./build/api/_observe.js');
 
 const ROOT = process.env.JOSHRIX_ROOT || path.resolve(__dirname, '..');
+
+/* Since 12 Dec 2026 the admin page's scripts live in frontend/assets/p/ so the
+   CSP can forbid inline script. Read the page AND its scripts together: the
+   behaviour did not move, only the file it sits in. */
+function adminSource(ROOT_, fs_, path_) {
+  const dir = path_.join(ROOT_, 'frontend/assets/p');
+  let out = fs_.readFileSync(path_.join(ROOT_, 'frontend/admin.html'), 'utf8');
+  for (const f of fs_.readdirSync(dir)) {
+    if (f.startsWith('admin-')) out += '\n' + fs_.readFileSync(path_.join(dir, f), 'utf8');
+  }
+  return out;
+}
 let pass = 0, fail = 0;
 const t = (n, c, d = '') => { c ? (pass++, console.log('  PASS ' + n))
                                 : (fail++, console.log('  FAIL ' + n + (d ? ' :: ' + d : ''))); };
@@ -282,7 +294,7 @@ function captureLogs(fn) {
     /* /admin showed "Could not reach the server — check your connection" for
        ANY status that was not 401 or 503, including 500. So a crashing API read
        as a wifi problem, and was diagnosed as one. */
-    const admin = fs.readFileSync(path.join(ROOT, 'frontend/admin.html'), 'utf8');
+    const admin = adminSource(ROOT, fs, path);
     t('only a real network failure says "check your connection"',
       /status === 0\s*\? 'Could not reach the server/.test(admin),
       'status 0 is fetch failing to reach anything; everything else got a reply');

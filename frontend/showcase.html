@@ -70,17 +70,7 @@
 <table class="jx reveal"><thead><tr><th>#</th><th>Game</th><th>Language</th><th>Plays</th><th>Play</th></tr></thead><tbody id="topGamesBody">
 <tr><td colspan="5" style="color:var(--muted)">Loading the real chart…</td></tr>
 </tbody></table>
-<script>
-(function(){
-  var esc = function(s){ return String(s == null ? '' : s).replace(/[<>&"]/g, function(c){ return ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'})[c]; }); };
-  fetch((window.JOSHRIX_API_BASE || '') + '/api/arcade').then(function(r){ return r.json(); }).then(function(j){
-    var b = document.getElementById('topGamesBody'), games = (j.games || []).slice(0, 10);
-    b.innerHTML = games.length ? games.map(function(g, i){
-      return '<tr><td>' + (i + 1) + '</td><td><b>' + esc(g.title) + '</b></td><td>' + esc(g.language || '—') + '</td><td>' + Number(g.plays || 0).toLocaleString() + '</td><td><a href="' + esc(g.playUrl) + '" style="color:var(--signal)">▶ Play</a></td></tr>';
-    }).join('') : '<tr><td colspan="5" style="color:var(--muted)">The chart fills as games go live — <a href="studio.html" style="color:var(--signal)">forge the first</a>.</td></tr>';
-  }).catch(function(){ document.getElementById('topGamesBody').innerHTML = '<tr><td colspan="5" style="color:var(--muted)">Could not load the chart.</td></tr>'; });
-})();
-</script>
+<script src="/assets/p/showcase-1.js"></script>
 <h2 class="jx reveal">Creator Partner Levels</h2>
 <div class="grid c4">
 <div class="card reveal"><h3>Growth Partner</h3><p>Refers paying users — ACUs and privileges from the first paid referral, 1% lifetime commission unlocked at 20. <a href="referrals.html" style="color:var(--signal)">Programme terms</a>.</p></div>

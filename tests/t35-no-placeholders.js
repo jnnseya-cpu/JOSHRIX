@@ -30,6 +30,7 @@ const led = require('./build/api/_ledger.js');
 const growth = require('./build/shared/growth.js');
 
 const ROOT = path.resolve(__dirname, '..');
+const { pageSource } = require('./_pagesource.js');
 let pass = 0, fail = 0;
 const t = (n, c, d = '') => { c ? (pass++, console.log('  PASS ' + n))
                                 : (fail++, console.log('  FAIL ' + n + (d ? ' :: ' + d : ''))); };
@@ -192,7 +193,7 @@ console.log('\na referral link attributes, converts and pays — once');
 console.log('\nwhat the page promises is what the ledger pays');
 {
   t('the reward is a single exported constant', typeof growth.REFERRAL_REWARD_ACU === 'number' && growth.REFERRAL_REWARD_ACU > 0);
-  const page = fs.readFileSync(path.join(ROOT, 'frontend/referrals.html'), 'utf8');
+  const page = pageSource(ROOT, 'referrals');
   // The ladder used to say "ACU bonus" and name no figure, while nothing paid
   // one. If the constant changes, this fails until the page is updated too.
   t('the public ladder states that exact number',
@@ -227,7 +228,7 @@ console.log('\nthe landing page states only what can be counted');
   const features = require('./build/api/_features.js');
   // Comments explaining what was removed necessarily quote it. Strip them
   // first, or the fix for a defect reads as the defect.
-  const page = fs.readFileSync(path.join(ROOT, 'frontend/index.html'), 'utf8')
+  const page = pageSource(ROOT, 'index')
     .replace(/<!--[\s\S]*?-->/g, ' ')
     .replace(/\/\*[\s\S]*?\*\//g, ' ');
 
