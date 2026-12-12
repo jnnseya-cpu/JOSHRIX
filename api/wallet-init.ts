@@ -17,7 +17,7 @@ import { worstAttemptAcu } from "./_gateway";
 import { getDb, ensureGameSchema, createWallet, getWallet, getWalletByEmail, refillTesterWallet, deleteWallet, updateWalletIdentity, claimWalletForUid, setWalletUid, walletOwnerUid } from "./_ledger";
 import { ensureReferralSchema, attributeReferral } from "./_ledger";
 import { callerIdentity } from "./_auth";
-import { normalizeEmail, clientIp, rateLimit, tooMany, claimNonce, recordSecurityEvent } from "./_guard";
+import { normalizeEmail, clientIp, rateLimit, tooMany, claimNonce, recordSecurityEvent, abusive } from "./_guard";
 import { verifyHuman, isDisposableEmail, humanVerifyConfigured } from "./_human";
 import { DEFAULT_WALLET_CATEGORY, TESTER_CEILING_ACU, TESTER_REFILL_COOLDOWN_SECONDS } from "../shared/payments";
 import { failing } from "./_observe";
@@ -48,6 +48,7 @@ export default async function handler(req: any, res: any) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
 
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   if (!sql) return res.status(200).json({ mode: "no_db", note: "Set DATABASE_URL to enable server-side wallets." });
 
   // 20 wallet operations per IP per hour: enough for real use, far too few to

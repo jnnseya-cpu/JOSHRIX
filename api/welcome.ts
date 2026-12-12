@@ -8,7 +8,7 @@
  */
 import { notify } from "./_notify";
 import { getDb, ensureCommsSchema, hasDelivery, countRecentDeliveries } from "./_ledger";
-import { EMAIL_RE, normalizeEmail } from "./_guard";
+import { EMAIL_RE, normalizeEmail, abusive } from "./_guard";
 
 export default async function handler(req: any, res: any) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -25,6 +25,7 @@ export default async function handler(req: any, res: any) {
   const canonical = normalizeEmail(email);   // +tags/dots can't dodge the dedupe
 
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   if (sql) {
     await ensureCommsSchema(sql);
     if (await hasDelivery(sql, "account.registration.requested", canonical)) {

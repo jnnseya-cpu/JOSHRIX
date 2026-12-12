@@ -19,6 +19,7 @@
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { getDb, ensureNewsletterSchema, unsubscribeEmail } from "./_ledger";
+import { abusive } from "./_guard";
 
 const SITE = "https://www.joshrix.com";
 
@@ -78,6 +79,7 @@ export default async function handler(req: any, res: any) {
   }
 
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   if (sql) {
     try {
       await ensureNewsletterSchema(sql);

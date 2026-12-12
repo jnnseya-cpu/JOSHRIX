@@ -31,7 +31,7 @@ import { randomUUID } from "crypto";
 import { worstAttemptAcu } from "./_gateway";
 import { getDb, ensureGameSchema, getWallet, releaseExpiredForgeHolds } from "./_ledger";
 import { ensureForgeJobSchema, createForgeJob, getForgeJob } from "./_forgejobs";
-import { recordSecurityEvent } from "./_guard";
+import { recordSecurityEvent, abusive } from "./_guard";
 import { scanConcept, sanitiseConcept } from "./_security";
 import { clientIp, rateLimit, tooMany, forgeDisabled, ledgerRequired } from "./_guard";
 import { failing } from "./_observe";
@@ -62,6 +62,7 @@ export default async function handler(req: any, res: any) {
     return res.status(400).json({ error: `Prompt too long (max ${MAX_PROMPT_CHARS.toLocaleString("en-GB")} chars).` });
   }
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   const _noLedger = ledgerRequired(sql);
   if (_noLedger) return res.status(503).json({ error: _noLedger, mode: "no_ledger" });
   const paused = forgeDisabled();

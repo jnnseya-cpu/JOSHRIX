@@ -14,7 +14,7 @@ import { randomUUID } from "node:crypto";
 import { getDb, ensureGameSchema, saveGame, getWallet, countPendingByWallet, acceptForgeCharge, creditWallet, getForgeCharge, recollectRefundedForge } from "./_ledger";
 import { looksPlayable } from "./_gateway";
 import { notify } from "./_notify";
-import {EMAIL_RE, clientIp, rateLimit, tooMany } from "./_guard";
+import {EMAIL_RE, clientIp, rateLimit, tooMany, abusive } from "./_guard";
 import { failing } from "./_observe";
 
 const MAX_PENDING_PER_WALLET = 10;
@@ -35,6 +35,7 @@ export default async function handler(req: any, res: any) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
 
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   /* A limit where there was none. Found by audit 12 Dec 2026: this endpoint
      reads or moves something that belongs to a person, and an unlimited
      endpoint is an enumeration tool and a bill. */

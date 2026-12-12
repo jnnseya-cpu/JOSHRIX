@@ -18,7 +18,7 @@
  */
 import { getDb, failureSummary } from "./_ledger";
 import { notify } from "./_notify";
-import { recordSecurityEvent, adminKey, safeEqual } from "./_guard";
+import { recordSecurityEvent, adminKey, safeEqual, abusive } from "./_guard";
 
 type Finding = {
   severity: "critical" | "high" | "medium" | "low";
@@ -47,6 +47,7 @@ export default async function handler(req: any, res: any) {
   if (!byOperator && !byCron) return res.status(401).json({ error: "Unauthorised." });
 
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   if (!sql) return res.status(503).json({ error: "Security review unavailable — no database configured." });
 
   const hours = Math.max(1, Math.min(720, Number(req.query?.hours) || 24));

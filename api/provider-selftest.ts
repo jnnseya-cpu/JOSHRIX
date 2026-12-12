@@ -8,6 +8,7 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { getDb, ensureGameSchema, saveForgeResult, getForgeResult } from "./_ledger";
+import { abusive } from "./_guard";
 
 const T = 30_000;
 const CACHE_TICKET = "selftest-cache-0000";
@@ -18,6 +19,7 @@ export default async function handler(req: any, res: any) {
   const isAdmin = !!process.env.MODERATION_KEY && key === process.env.MODERATION_KEY;
 
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   if (!isAdmin && sql) {
     try {
       await ensureGameSchema(sql);

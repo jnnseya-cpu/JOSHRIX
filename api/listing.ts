@@ -20,7 +20,7 @@
  */
 import { getDb, ensureGameSchema, getWallet, setListingPrice, getListing } from "./_ledger";
 import { PLANS, MIN_LISTING_PRICE_MINOR, marketplaceSplit } from "../shared/payments";
-import { clientIp, rateLimit, tooMany } from "./_guard";
+import { clientIp, rateLimit, tooMany, abusive } from "./_guard";
 import { failing } from "./_observe";
 
 /** Matches the ceiling CheckoutRequestSchema enforces, so a price that can be
@@ -40,6 +40,7 @@ export default async function handler(req: any, res: any) {
   if (!/^[a-z0-9-]{1,120}$/.test(String(gameId ?? ""))) return res.status(400).json({ error: "Invalid gameId" });
 
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   if (!sql) return res.status(503).json({ error: "Listings come online when the database is connected.", mode: "no_db" });
 
   try {

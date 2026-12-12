@@ -11,7 +11,7 @@
  * timestamps in a log.
  */
 import { getDb, ensureGameSchema, adminStats, settledSummary, ensureSchema, ensureErrorSchema, failureSummary, failureByReference } from "./_ledger";
-import { tooManyBadKeys, adminKey, safeEqual } from "./_guard";
+import { tooManyBadKeys, adminKey, safeEqual, abusive } from "./_guard";
 import { failing } from "./_observe";
 
 export default async function handler(req: any, res: any) {
@@ -28,6 +28,7 @@ export default async function handler(req: any, res: any) {
   }
 
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   if (!sql) return res.status(503).json({ error: "DATABASE_URL missing", mode: "no_db" });
 
   try {

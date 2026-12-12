@@ -9,9 +9,11 @@
 import { getDb, ensureBlogSchema, ensureGameSchema, listBlogPosts, getBlogPost, listApprovedGames } from "./_ledger";
 import { autoLink, extractFaq, readingMinutes, SITE } from "./_seo";
 import { failing } from "./_observe";
+import { abusive } from "./_guard";
 
 export default async function handler(_req: any, res: any) {
   const sql = getDb();
+  if (await abusive(sql, _req, res)) return;
   if (!sql) return res.status(200).json({ mode: "no_db", note: "No database configured — no blog inventory to measure." });
 
   try {

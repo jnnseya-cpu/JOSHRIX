@@ -7,6 +7,7 @@
  */
 import { getDb, ensureBlogSchema, getBlogPost, listBlogPosts, blogViews } from "./_ledger";
 import { autoLink, articleJsonLd, readingMinutes } from "./_seo";
+import { abusive } from "./_guard";
 
 const SITE = "https://www.joshrix.com";
 const esc = (s: unknown) => String(s ?? "").replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c] as string));
@@ -61,6 +62,7 @@ export default async function handler(req: any, res: any) {
   if (req.method !== "GET") return res.status(405).json({ error: "GET only" });
   const slug = String(req.query?.slug ?? "");
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   if (!sql || !/^[a-z0-9-]{3,80}$/.test(slug)) return notFound(res);
 
   try {

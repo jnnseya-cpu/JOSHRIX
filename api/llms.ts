@@ -21,6 +21,7 @@ import { LIBRARY, BUILD_COST_MINOR, gbp, n as num, FEATURES } from "./_features"
 import { PLANS } from "../shared/payments";
 import { LEGAL } from "../shared/legal";
 import { getDb, ensureBlogSchema, listBlogPosts, ensureGameSchema, listApprovedGames } from "./_ledger";
+import { abusive } from "./_guard";
 
 const SITE = "https://www.joshrix.com";
 
@@ -38,6 +39,7 @@ export default async function handler(_req: any, res: any) {
   let posts: Array<{ slug: string; title: string; description?: string | null }> = [];
   let games: Array<{ id: string; title: string }> = [];
   const sql = getDb();
+  if (await abusive(sql, _req, res)) return;
   if (sql) {
     try { await ensureBlogSchema(sql); posts = (await listBlogPosts(sql, 40)) as any[]; } catch { /* the brief still stands without them */ }
     try { await ensureGameSchema(sql); games = (await listApprovedGames(sql, 15)) as any[]; } catch { /* same */ }

@@ -27,6 +27,7 @@
  */
 import { fullSizeProbe, BUILD_ID } from "./_gateway";
 import { getDb, ensureGameSchema, saveForgeResult, getForgeResult } from "./_ledger";
+import { abusive } from "./_guard";
 
 const CACHE_MS = 600_000;
 /** Cached per mode: a 2D result must never be served as an answer about 3D. */
@@ -43,6 +44,7 @@ export default async function handler(req: any, res: any) {
   const modes: Array<"2d" | "3d"> = asked === "both" ? ["2d", "3d"] : [asked as "2d" | "3d"];
 
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   if (!isAdmin && sql) {
     try {
       await ensureGameSchema(sql);

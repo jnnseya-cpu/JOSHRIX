@@ -26,7 +26,7 @@ const SITE = "https://www.joshrix.com";
 /** Rotating editorial calendar — high-intent queries for the AI game-creation market. */
 import { FEATURES, featureById } from "./_features";
 import { failing } from "./_observe";
-import { adminKey, safeEqual } from "./_guard";
+import { adminKey, safeEqual, abusive } from "./_guard";
 
 /** Every capability gets its own article. Interleaving them with the broader
  *  editorial pieces means the calendar alternates "what this does" with "why it
@@ -206,6 +206,7 @@ export default async function handler(req: any, res: any) {
   if (req.method === "OPTIONS") return res.status(204).end();
 
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
 
   // public post index — powers /blog and the admin list
   if (req.method === "GET" && String(req.query?.public ?? "") === "1") {

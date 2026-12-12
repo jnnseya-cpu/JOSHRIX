@@ -4,6 +4,7 @@
  * this feed and every new post auto-shares to X, Facebook, LinkedIn, etc.
  */
 import { getDb, ensureBlogSchema, listBlogPosts } from "./_ledger";
+import { abusive } from "./_guard";
 
 const SITE = "https://www.joshrix.com";
 const esc = (s: unknown) => String(s ?? "").replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c] as string));
@@ -11,6 +12,7 @@ const esc = (s: unknown) => String(s ?? "").replace(/[<>&"]/g, (c) => ({ "<": "&
 export default async function handler(_req: any, res: any) {
   let items = "";
   const sql = getDb();
+  if (await abusive(sql, _req, res)) return;
   if (sql) {
     try {
       await ensureBlogSchema(sql);

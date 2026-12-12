@@ -19,7 +19,7 @@
  */
 import { getDb, ensureGameSchema, getGame, bumpPlays, hasEntitlement } from "./_ledger";
 import { failing } from "./_observe";
-import { rateLimit, tooMany, clientIp } from "./_guard";
+import { rateLimit, tooMany, clientIp, abusive } from "./_guard";
 
 export default async function handler(req: any, res: any) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -27,6 +27,7 @@ export default async function handler(req: any, res: any) {
   if (req.method !== "GET") return res.status(405).json({ error: "GET only" });
 
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   /* A limit where there was none. Found by audit 12 Dec 2026: this endpoint
      reads or moves something that belongs to a person, and an unlimited
      endpoint is an enumeration tool and a bill. */

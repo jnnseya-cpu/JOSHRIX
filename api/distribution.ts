@@ -11,7 +11,7 @@
  * through PACKAGING → SUBMITTED → IN STORE REVIEW → LIVE / NEEDS CHANGES.
  */
 import { getDb, ensureGameSchema, getGame, saveDistRequest } from "./_ledger";
-import { EMAIL_RE, clientIp, rateLimit, tooMany } from "./_guard";
+import { EMAIL_RE, clientIp, rateLimit, tooMany, abusive } from "./_guard";
 import { failing } from "./_observe";
 
 const LANES = ["dedicated", "own"];
@@ -31,6 +31,7 @@ export default async function handler(req: any, res: any) {
   if (lane === "own" && mode && !MODES.includes(mode)) return res.status(400).json({ error: "mode must be export|connected" });
 
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   if (!sql) return res.status(503).json({ error: "Distribution queue activates when the database is connected.", mode: "no_db" });
 
   try {

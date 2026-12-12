@@ -51,7 +51,14 @@ async function googleCerts(): Promise<Certs> {
 
 const b64url = (s: string) => Buffer.from(s, "base64url");
 
-export type VerifiedUser = { uid: string; email: string | null; emailVerified: boolean };
+export type VerifiedUser = {
+  uid: string; email: string | null; emailVerified: boolean;
+  /** When this person last actually AUTHENTICATED, as epoch seconds.
+   *  Not the same as `iat`: a token refresh moves `iat` every hour while
+   *  `auth_time` stays at the moment the password or provider was used. That
+   *  difference is the whole value of the claim — see requireFreshAuth. */
+  authTime: number | null;
+};
 
 /**
  * Verify a Firebase ID token. Returns the user, or null for ANY failure —
@@ -93,6 +100,7 @@ export async function verifyIdToken(token: string): Promise<VerifiedUser | null>
       uid: payload.sub,
       email: typeof payload.email === "string" ? payload.email : null,
       emailVerified: payload.email_verified === true,
+      authTime: typeof payload.auth_time === "number" ? payload.auth_time : null,
     };
   } catch {
     return null;                                  // malformed input is a failure, not a crash
@@ -185,6 +193,45 @@ export async function walletAccessDenied(
        stranger that the wallet exists and belongs to someone else is a fact
        they should not be given. */
     return { status: 403, error: "That wallet belongs to a different account." };
+  }
+  return null;
+}
+
+/**
+ * STEP-UP: HAS THIS PERSON SIGNED IN RECENTLY, NOT JUST RECENTLY REFRESHED?
+ *
+ * A stolen or borrowed session is the ordinary way an account is emptied — a
+ * shared laptop, a session cookie lifted from a device, a phone left unlocked.
+ * None of that is defeated by a valid ID token, because the token stays valid
+ * and refreshes itself for as long as the thief holds it.
+ *
+ * `auth_time` is the one claim that does not move on refresh: it is the moment
+ * the password or provider was actually used. Requiring it to be recent before
+ * money LEAVES the platform means a stolen session alone is not enough — the
+ * attacker needs the credential too.
+ *
+ * This is NOT multi-factor authentication and is not a substitute for it. MFA
+ * proves a second factor; this proves the first factor was used lately. It is
+ * what can be enforced without the Identity Platform upgrade that real MFA
+ * needs, and it closes the "silent session theft drains the balance" path.
+ *
+ * FAILS CLOSED. A token with no auth_time is treated as stale: every genuine
+ * Firebase ID token carries the claim, so its absence means something other
+ * than Firebase minted it.
+ */
+export const FRESH_AUTH_SECONDS = 15 * 60;
+
+export function staleAuth(user: VerifiedUser | null, maxAgeSeconds = FRESH_AUTH_SECONDS): { status: number; error: string } | null {
+  if (!user) return { status: 401, error: "Sign in to continue." };
+  if (typeof user.authTime !== "number") {
+    return { status: 401, error: "Sign in again to continue — this session cannot prove when it was authenticated." };
+  }
+  const age = Math.floor(Date.now() / 1000) - user.authTime;
+  if (age > maxAgeSeconds) {
+    return {
+      status: 401,
+      error: `For your security, sign in again before moving money. This session last authenticated ${Math.floor(age / 60)} minutes ago.`,
+    };
   }
   return null;
 }

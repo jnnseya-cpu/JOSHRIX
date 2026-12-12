@@ -49,7 +49,7 @@ import {
   ensureForgeJobSchema, claimForgeJob, runForgeJobSlice, getForgeJob,
 } from "./_forgejobs";
 import { FORGE_MAX_SECONDS } from "./_gateway";
-import { clientIp, rateLimit, tooMany, forgeDisabled, ledgerRequired, safeEqual } from "./_guard";
+import { clientIp, rateLimit, tooMany, forgeDisabled, ledgerRequired, safeEqual, abusive } from "./_guard";
 import { failing } from "./_observe";
 
 /** Leave room after the slice to write state and reply — the same discipline as
@@ -66,6 +66,7 @@ export default async function handler(req: any, res: any) {
   if (req.method !== "POST" && req.method !== "GET") return res.status(405).json({ error: "POST or GET" });
 
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   const noLedger = ledgerRequired(sql);
   if (noLedger) return res.status(503).json({ error: noLedger, mode: "no_ledger" });
 

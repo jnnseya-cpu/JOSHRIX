@@ -19,7 +19,7 @@
  * than no funnel: it feels like evidence.
  */
 import { getDb } from "./_ledger";
-import { adminKey, safeEqual } from "./_guard";
+import { adminKey, safeEqual, abusive } from "./_guard";
 
 export default async function handler(req: any, res: any) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -34,6 +34,7 @@ export default async function handler(req: any, res: any) {
   if (!ok) return res.status(401).json({ error: "Unauthorised." });
 
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   if (!sql) return res.status(503).json({ error: "Traffic unavailable — no database configured." });
 
   const days = Math.max(1, Math.min(365, Number(req.query?.days) || 30));

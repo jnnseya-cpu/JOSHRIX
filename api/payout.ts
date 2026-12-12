@@ -16,8 +16,8 @@ import { randomUUID } from "node:crypto";
 import { PayoutRequestSchema, PAYOUT, payoutFeeMinor, payoutPostings } from "../shared/payments";
 import { getDb, ensurePayoutSchema, ensureGameSchema, getEarnings, reserveForPayout, savePayoutRequest, walletOwnerUid,
   ensurePayoutDestinationSchema, getPayoutDestination, ensureCommissionSchema, releaseClearedCommission } from "./_ledger";
-import { callerIdentity } from "./_auth";
-import { clientIp, recordSecurityEvent } from "./_guard";
+import { callerIdentity, staleAuth } from "./_auth";
+import { clientIp, recordSecurityEvent, abusive } from "./_guard";
 import { failing } from "./_observe";
 
 export default async function handler(req: any, res: any) {
@@ -48,6 +48,7 @@ export default async function handler(req: any, res: any) {
   const kycRequired = amountMinor >= PAYOUT.kycThresholdMinor;
 
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   if (!sql) {
     return res.status(503).json({ error: "Payouts are unavailable — no ledger configured.", queued: false });
   }
@@ -68,6 +69,16 @@ export default async function handler(req: any, res: any) {
        signs in once, the wallet binds, and the payout goes through. That is a
        far better failure than paying the wrong person. */
     const caller = await callerIdentity(req);
+    /* STEP-UP. Money leaving, or the account it leaves to, is exactly where a
+       stolen session is cashed in — and a stolen session carries a perfectly
+       valid token that refreshes itself. staleAuth checks auth_time, the one
+       claim a refresh does not move. Not MFA; what can be enforced without it. */
+    if (caller) {
+      /* Only once there IS a caller: the endpoint's own "no token" answer
+         carries a machine-readable code the client depends on. */
+      const stale = staleAuth(caller);
+      if (stale) return res.status(stale.status).json({ error: stale.error, code: "reauth_required" });
+    }
     const ownerUid = await walletOwnerUid(sql, walletId);
     if (!caller) {
       return res.status(401).json({ error: "Sign in to withdraw your earnings.", code: "auth_required", queued: false });

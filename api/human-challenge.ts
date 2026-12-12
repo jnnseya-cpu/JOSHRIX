@@ -8,7 +8,7 @@
  */
 import { issueChallenge, humanVerifyConfigured, SOLVER_JS, DEFAULT_DIFFICULTY } from "./_human";
 import { getDb } from "./_ledger";
-import { clientIp, rateLimit, tooMany } from "./_guard";
+import { clientIp, rateLimit, tooMany, abusive } from "./_guard";
 
 export default async function handler(req: any, res: any) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -31,6 +31,7 @@ export default async function handler(req: any, res: any) {
 
   const ip = clientIp(req);
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   if (sql) {
     // minting is cheap, but not free — this stops a farm pre-mining challenges
     const rl = await rateLimit(sql, "human-challenge:" + ip, 60, 3600);

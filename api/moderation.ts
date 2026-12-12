@@ -6,7 +6,7 @@
  * Without MODERATION_KEY set the endpoint refuses everything (fail closed).
  */
 import { getDb, ensureGameSchema, listPendingGames, setGameStatus, getGame } from "./_ledger";
-import { tooManyBadKeys, adminKey, safeEqual } from "./_guard";
+import { tooManyBadKeys, adminKey, safeEqual, abusive } from "./_guard";
 import { notify } from "./_notify";
 import { failing } from "./_observe";
 
@@ -26,6 +26,7 @@ export default async function handler(req: any, res: any) {
   }
 
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   if (!sql) return res.status(503).json({ error: "DATABASE_URL missing — no games are stored yet.", mode: "no_db" });
 
   try {

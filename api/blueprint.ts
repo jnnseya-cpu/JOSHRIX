@@ -7,7 +7,7 @@
  * and refunded automatically if generation fails. 402 = not enough ACUs.
  */
 import { generateBlueprint, acuChargeForUsage, BLUEPRINT_ACU_CHARGE, BLUEPRINT_MIN_CHARGE } from "./_gateway";
-import { clientIp, rateLimit, tooMany, forgeDisabled, ledgerRequired } from "./_guard";
+import { clientIp, rateLimit, tooMany, forgeDisabled, ledgerRequired, abusive } from "./_guard";
 import { getDb, ensureGameSchema, debitWallet, creditWallet } from "./_ledger";
 import { failing } from "./_observe";
 import { walletAccessDenied } from "./_auth";
@@ -57,6 +57,7 @@ export default async function handler(req: any, res: any) {
 
   // Server-side wallet enforcement (active once DATABASE_URL is set)
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   let balanceAfter: number | null = null;
   if (sql) {
     if (!walletId) return res.status(402).json({ error: "No wallet — open the Studio to initialise your ACU wallet, or top up at /wallet.html." });

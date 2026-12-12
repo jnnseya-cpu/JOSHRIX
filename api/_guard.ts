@@ -254,3 +254,84 @@ export function isAdmin(req: any): boolean {
   const sent = String(req?.headers?.["x-admin-key"] ?? req?.headers?.["x-moderation-key"] ?? "").trim();
   return sent.length > 0 && safeEqual(sent, key);
 }
+
+/* ------------------------------------------------------------------ *
+ * ABUSE GUARD — the part of a WAF that can live in the application.
+ *
+ * A real web application firewall sits IN FRONT of the compute and absorbs
+ * volumetric floods before a function ever runs. This is not that, and does not
+ * replace it: Vercel's firewall and attack-challenge mode are a dashboard
+ * toggle and should be on.
+ *
+ * What a WAF cannot do, and this can, is understand what the requests MEAN. Two
+ * things are enforced here that per-endpoint limits miss:
+ *
+ *   1. A GLOBAL per-IP budget. Each endpoint had its own limit, so one caller
+ *      could sit just under forty separate ceilings at once and never trip any
+ *      of them. The budget is across all endpoints.
+ *
+ *   2. OBVIOUS PROBING, refused outright. A request carrying a path-traversal
+ *      sequence, a null byte, an SQL comment terminator or a script tag is not
+ *      a user with a strange name — nothing on this platform legitimately sends
+ *      those. They are cheap to spot and worth refusing before any handler
+ *      allocates a database connection.
+ *
+ * Both fail OPEN when the database is unavailable, like every other limiter
+ * here: a platform that locks everyone out because its limiter is down has
+ * turned an outage into a bigger outage.
+ * ------------------------------------------------------------------ */
+
+/** Signatures that no legitimate request to this platform contains. Deliberately
+ *  short: a long list of clever patterns is a long list of false positives, and
+ *  a guard that blocks real creators gets switched off. */
+const PROBE_SIGNATURES: Array<[string, RegExp]> = [
+  ["path traversal", /\.\.(?:%2f|%5c|\/|\\)/i],
+  ["null byte", /%00|\0/],
+  ["sql comment", /(?:'|%27)\s*(?:--|#|\/\*)/i],
+  ["sql tautology", /(?:'|%27)\s*or\s+(?:'|%27)?1(?:'|%27)?\s*=\s*(?:'|%27)?1/i],
+  ["script tag", /<\s*script\b/i],
+  ["template injection", /\$\{\s*(?:process|global|require)\b/i],
+  ["server-side include", /<!--#\s*(?:exec|include)/i],
+];
+
+/** What, if anything, looks like probing in this request. Checked on the URL
+ *  and on header values — never on a game concept, which is free text and may
+ *  legitimately contain almost anything. */
+export function probeSignature(req: any): string | null {
+  const parts: string[] = [];
+  try {
+    parts.push(String(req?.url ?? ""));
+    const h = req?.headers ?? {};
+    for (const k of ["referer", "user-agent", "x-forwarded-for", "origin"]) {
+      if (typeof h[k] === "string") parts.push(h[k]);
+    }
+  } catch { return null; }
+  const hay = parts.join("\n");
+  for (const [name, re] of PROBE_SIGNATURES) if (re.test(hay)) return name;
+  return null;
+}
+
+/**
+ * One call at the top of a handler. Returns true when it has already answered
+ * the request and the handler must stop.
+ *
+ * The global budget is deliberately generous — this is a backstop for one
+ * caller hammering everything at once, not a substitute for the per-endpoint
+ * limits, which stay exactly as they are.
+ */
+export async function abusive(sql: any, req: any, res: any, budget = 600): Promise<boolean> {
+  const probe = probeSignature(req);
+  if (probe) {
+    try {
+      await recordSecurityEvent(sql, "probe_blocked", "block", { signature: probe, ip: clientIp(req), path: String(req?.url ?? "").slice(0, 200) });
+    } catch { /* observation must never break the refusal */ }
+    res.status(400).json({ error: "That request was refused." });
+    return true;
+  }
+  if (!sql) return false;                      // fail open: see the note above
+  try {
+    const rl = await rateLimit(sql, "global:" + clientIp(req), budget, 3600);
+    if (!rl.ok) { tooMany(res, rl.retryAfter, "requests"); return true; }
+  } catch { /* fail open */ }
+  return false;
+}

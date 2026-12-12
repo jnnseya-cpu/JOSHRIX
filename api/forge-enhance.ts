@@ -11,7 +11,7 @@
  * auto-refunds via the forge_charges ledger like any forge.
  */
 import { randomUUID } from "crypto";
-import { clientIp, rateLimit, tooMany, forgeDisabled, ledgerRequired } from "./_guard";
+import { clientIp, rateLimit, tooMany, forgeDisabled, ledgerRequired, abusive } from "./_guard";
 import { enhanceGameHtml, looksPlayable, acuChargeForUsage, ENHANCE_HOLD, FORGE_MIN_CHARGE } from "./_gateway";
 import { getDb, ensureGameSchema, debitWallet, creditWallet, recordForgeCharge, acceptForgeCharge } from "./_ledger";
 import { failing } from "./_observe";
@@ -61,6 +61,7 @@ export default async function handler(req: any, res: any) {
   }
 
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   let balanceAfter: number | null = null;
   if (sql) {
     if (!walletId) return res.status(402).json({ error: "No wallet — open the Studio to initialise your ACU wallet." });

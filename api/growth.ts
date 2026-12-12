@@ -12,7 +12,7 @@
  */
 import { generateGrowthCopy, acuChargeForUsage, GROWTH_HOLD, GROWTH_MIN_CHARGE } from "./_gateway";
 import { getDb, ensureGameSchema, debitWallet, creditWallet, getGame, listGamesByWallet } from "./_ledger";
-import { clientIp, rateLimit, tooMany, forgeDisabled, ledgerRequired } from "./_guard";
+import { clientIp, rateLimit, tooMany, forgeDisabled, ledgerRequired, abusive } from "./_guard";
 import { failing } from "./_observe";
 import { walletAccessDenied } from "./_auth";
 
@@ -40,6 +40,7 @@ export default async function handler(req: any, res: any) {
   }
 
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   /* OWNERSHIP BEFORE ANYTHING ELSE. A wallet id is not a credential: it travels
      in query strings and logs, and every response here allows any origin. If
      this wallet is bound to a signed-in account, the caller must prove they are

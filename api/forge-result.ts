@@ -24,7 +24,7 @@
 import { getDb, ensureGameSchema, getForgeResult } from "./_ledger";
 import { ensureForgeJobSchema, getForgeJob, MAX_STALE_ATTEMPTS } from "./_forgejobs";
 import { failing } from "./_observe";
-import { rateLimit, tooMany, clientIp } from "./_guard";
+import { rateLimit, tooMany, clientIp, abusive } from "./_guard";
 
 export default async function handler(req: any, res: any) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -36,6 +36,7 @@ export default async function handler(req: any, res: any) {
   if (!/^[a-z0-9-]{8,64}$/i.test(ticket)) return res.status(400).json({ error: "valid ticket required" });
 
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   /* A limit where there was none. Found by audit 12 Dec 2026: this endpoint
      reads or moves something that belongs to a person, and an unlimited
      endpoint is an enumeration tool and a bill. */

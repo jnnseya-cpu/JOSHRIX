@@ -4,6 +4,7 @@
  * new content automatically; this is the "dynamic links" backbone.
  */
 import { getDb, ensureBlogSchema, ensureGameSchema, listBlogPosts, listApprovedGames } from "./_ledger";
+import { abusive } from "./_guard";
 
 const SITE = "https://www.joshrix.com";
 const STATIC_PAGES = [
@@ -43,6 +44,7 @@ export default async function handler(_req: any, res: any) {
   }));
 
   const sql = getDb();
+  if (await abusive(sql, _req, res)) return;
   if (sql) {
     try {
       await ensureBlogSchema(sql);

@@ -33,7 +33,7 @@ import {
 import { unsubscribeUrl } from "./unsubscribe";
 import { resolveBrief, steerByBrief, attributeBrief } from "./_brief";
 import { type GrowthBrief } from "../shared/trend";
-import { adminKey, safeEqual } from "./_guard";
+import { adminKey, safeEqual, abusive } from "./_guard";
 
 const SITE = "https://www.joshrix.com";
 /** One run mails at most this many. Vercel caps a function's wall clock, and a
@@ -152,6 +152,7 @@ export default async function handler(req: any, res: any) {
   const dry = String(req.query?.dry ?? "") === "1";
 
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   if (!sql) return res.status(503).json({ error: "No database configured — cannot determine the audience." });
 
   /* Resolved BEFORE the issue is assembled, because the brief decides which

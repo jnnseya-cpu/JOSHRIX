@@ -26,7 +26,7 @@
  * fail while the database is perfectly healthy.
  */
 import { getDb, ensureBriefSchema, saveGrowthBrief, archiveGrowthBrief, effectiveBriefCandidates, listGrowthBriefs } from "./_ledger";
-import { tooManyBadKeys, adminKey, safeEqual } from "./_guard";
+import { tooManyBadKeys, adminKey, safeEqual, abusive } from "./_guard";
 import {
   GrowthBriefSchema, BriefChannels, ENABLED_BRIEF_CHANNELS, briefRuntimeFailures,
   pickEffectiveBrief, INSTALL, INSTALLED_LOCALES,
@@ -61,6 +61,7 @@ export default async function handler(req: any, res: any) {
   }
 
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   if (!sql) return res.status(503).json({ error: "DATABASE_URL missing — Growth Briefs need the database.", mode: "no_db" });
 
   try {

@@ -59,6 +59,11 @@ function mint(projectId, claims = {}, opts = {}) {
     iss: `https://securetoken.google.com/${projectId}`,
     sub: 'uid-owner', email: 'owner@example.com', email_verified: true,
     iat: now - 10, exp: now + 3600,
+    /* Firebase always sends auth_time — when the password or provider was last
+       used, which a refresh does NOT move. api/_auth.ts fails closed without
+       it, so a token minted here carries it too. Pass auth_time in `claims` to
+       simulate a session that has merely been refreshed for hours. */
+    auth_time: now - 30,
   }, claims);
   const input = `${b64(header)}.${b64(payload)}`;
   if (opts.alg === 'none') return `${input}.`;

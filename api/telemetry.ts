@@ -15,7 +15,7 @@
  */
 import { TelemetryBatchSchema } from "../shared/telemetry";
 import { getDb, ensureTelemetrySchema, recordTelemetry } from "./_ledger";
-import { clientIp, rateLimit, tooMany } from "./_guard";
+import { clientIp, rateLimit, tooMany, abusive } from "./_guard";
 
 export default async function handler(req: any, res: any) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -30,6 +30,7 @@ export default async function handler(req: any, res: any) {
   }
 
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   if (!sql) {
     // No ledger: say so honestly rather than reporting a count that means
     // nothing. This is the one case where "accepted" would be a lie.

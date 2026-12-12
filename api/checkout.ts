@@ -11,7 +11,7 @@
 import Stripe from "stripe";
 import { CheckoutRequestSchema, marketplaceSplit, salePostings, MIN_LISTING_PRICE_MINOR, effectiveSellerPlan, canSell } from "../shared/payments";
 import { getDb, ensureGameSchema, getListing, getWallet } from "./_ledger";
-import { safeOrigin, clientIp, rateLimit, tooMany } from "./_guard";
+import { safeOrigin, clientIp, rateLimit, tooMany, abusive } from "./_guard";
 import { failing } from "./_observe";
 
 export default async function handler(req: any, res: any) {
@@ -36,6 +36,7 @@ export default async function handler(req: any, res: any) {
   }
 
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   if (!sql) {
     // No listing store: quote the split from the request so the flow stays
     // inspectable offline, but make it unmistakable that nothing was sold.

@@ -101,13 +101,55 @@ there is nothing to steal.
 accepted so links already in the wild keep working, so old URLs can still carry
 an id — but nothing new produces one.
 
-## Still open — these are real, and none of them is code
+## Third pass — the code half of the last three
+
+None of the final three can be closed in code alone, and nothing below claims
+otherwise. Each had a half that could be, and that half is done.
+
+### Penetration test → an adversarial suite
+Still not a penetration test, and must never be described as one: nobody has
+attacked the running site. What exists now is the attacks run against the real
+handlers and a real PostgreSQL — wallet theft, forged webhooks, replayed
+payments, publishing without a forge, approving as a stranger, probing strings —
+each proven to FAIL by tampering, so the test is known to catch the thing it
+claims to. A third party attacking production is still required.
+
+### WAF → an application abuse guard
+`abusive()` in `api/_guard.ts`, wired into 42 handlers. Two things a
+per-endpoint limit misses: a **global per-IP budget** (one caller could sit
+under forty separate ceilings at once and trip none), and **obvious probing**
+refused outright — traversal, null bytes, SQL comment terminators and
+tautologies, script tags, template injection. The signature list is deliberately
+short, because a long list of clever patterns is a long list of false positives
+and a guard that blocks real creators gets switched off; legitimate requests
+including apostrophes and `<` are asserted not to trip it.
+
+It is **not** a WAF: it runs inside the function, so it cannot absorb a
+volumetric flood before compute is spent. Vercel's firewall and attack-challenge
+mode are a dashboard toggle and should be on. `/api/health` and the Stripe
+webhook are deliberately exempt — the endpoint used to diagnose an outage cannot
+be limited during one, and limiting Stripe would drop settlements for payments
+already taken.
+
+### MFA → step-up authentication on money out
+A stolen session carries a valid token that refreshes itself for as long as the
+thief holds it. `auth_time` is the one claim a refresh does **not** move, so
+`/api/payout` and `/api/payout-destination` now require a sign-in within 15
+minutes. A token without the claim fails closed.
+
+This is **not** MFA and does not replace it: MFA proves a second factor, this
+proves the first was used lately. Real MFA needs the Identity Platform upgrade
+and an enrolment flow — a product and billing decision.
+
+## Still open — these need a person, not a patch
 
 1. **Never penetration-tested.** Everything here is code review and automated
    testing against a local database. No one has attacked the running site.
+   **Needs:** a third-party test. Half a day to scope, a few days to run.
 5. **No WAF, no bot protection, no DDoS mitigation** beyond what the host
    provides by default.
 6. **Account security rests on Firebase** and the user's own password hygiene.
    No MFA is enforced on creator accounts. Firebase supports it, but it needs
    the Identity Platform upgrade and an enrolment flow — a product and billing
-   decision, not a patch.
+   decision, not a patch. **Needs:** your call on the upgrade; the enrolment UI
+   is then a day's work.

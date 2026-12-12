@@ -18,6 +18,7 @@ import { getDb, ensureGameSchema, ensurePayoutSchema, getWallet, getEarnings, re
 import { callerIdentity } from "./_auth";
 import { walletOwnerUid } from "./_ledger";
 import { failing } from "./_observe";
+import { abusive } from "./_guard";
 
 export default async function handler(req: any, res: any) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -27,6 +28,7 @@ export default async function handler(req: any, res: any) {
   if (req.method !== "GET") return res.status(405).json({ error: "GET only" });
 
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   if (!sql) return res.status(503).json({ error: "The ledger is not reachable.", mode: "no_db" });
 
   const walletId = String(req.query?.walletId ?? "");

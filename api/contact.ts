@@ -7,7 +7,7 @@
  */
 import { sendEmail } from "./comms";
 import { getDb, ensureCommsSchema, saveDelivery, countRecentDeliveries } from "./_ledger";
-import { EMAIL_RE, stripHeader, clientIp, rateLimit, tooMany } from "./_guard";
+import { EMAIL_RE, stripHeader, clientIp, rateLimit, tooMany, abusive } from "./_guard";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c] as string));
 
@@ -58,6 +58,7 @@ export default async function handler(req: any, res: any) {
 
   const out = await sendEmail(inbox, subject, html);
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   if (sql) {
     try { await ensureCommsSchema(sql); await saveDelivery(sql, { event: "contact.message", channel: "email", recipient: inbox, status: out.status, provider: out.provider }); } catch { /* best-effort */ }
   }

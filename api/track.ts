@@ -19,7 +19,7 @@
  */
 import { createHash } from "node:crypto";
 import { getDb } from "./_ledger";
-import { clientIp, rateLimit, tooMany } from "./_guard";
+import { clientIp, rateLimit, tooMany, abusive } from "./_guard";
 
 /** Only paths this site actually serves — a bot posting junk must not be able
  *  to fill the table with arbitrary strings. */
@@ -52,6 +52,7 @@ export default async function handler(req: any, res: any) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
 
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   if (!sql) return res.status(204).end();          // measurement must never break a page
 
   const ip = clientIp(req);

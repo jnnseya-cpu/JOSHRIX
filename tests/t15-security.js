@@ -344,6 +344,102 @@ console.log('\nNO MONEY OR PRIVATE-DATA ENDPOINT IS UNLIMITED');
   }
 }
 
+
+console.log('\nSTEP-UP: A STOLEN SESSION CANNOT CASH OUT');
+{
+  /* A stolen or borrowed session carries a perfectly valid token that refreshes
+     itself for as long as the thief holds it. auth_time is the one claim a
+     refresh does not move, so requiring it to be recent before money LEAVES
+     means the attacker needs the credential too, not just the session.
+     This is NOT MFA and does not replace it. */
+  const auth = fs.readFileSync(path.join(ROOT, 'api/_auth.ts'), 'utf8');
+  t('auth_time is read from the token', /auth_time/.test(auth) && /authTime/.test(auth));
+  t('and a missing auth_time FAILS CLOSED',
+    /cannot prove when it was authenticated/.test(auth),
+    'every genuine Firebase token carries it, so its absence means something else minted it');
+  t('the window is short and named once', /FRESH_AUTH_SECONDS = 15 \* 60/.test(auth));
+  t('it is honest about not being MFA', /NOT multi-factor authentication/.test(auth));
+
+  const A = require('./build/api/_auth.js');
+  const now = Math.floor(Date.now() / 1000);
+  t('a sign-in a minute ago is fresh',
+    A.staleAuth({ uid: 'u', email: null, emailVerified: true, authTime: now - 60 }) === null);
+  t('a session refreshed for hours is NOT fresh',
+    A.staleAuth({ uid: 'u', email: null, emailVerified: true, authTime: now - 7200 }) !== null,
+    'this is the stolen-session case: valid token, old authentication');
+  t('a token with no auth_time is not fresh',
+    A.staleAuth({ uid: 'u', email: null, emailVerified: true, authTime: null }) !== null);
+  t('and the refusal tells them what to do',
+    /sign in again/i.test(A.staleAuth({ uid: 'u', email: null, emailVerified: true, authTime: now - 7200 }).error));
+
+  for (const f of ['payout', 'payout-destination']) {
+    const src = fs.readFileSync(path.join(ROOT, `api/${f}.ts`), 'utf8');
+    t(`${f} requires a recent sign-in`, /staleAuth\(caller\)/.test(src));
+    t(`${f} keeps its own no-token answer intact`, /if \(caller\) \{/.test(src),
+      'the client depends on that machine-readable code');
+  }
+}
+
+console.log('\nABUSE GUARD: the part of a WAF that can live in the application');
+{
+  const guard = fs.readFileSync(path.join(ROOT, 'api/_guard.ts'), 'utf8');
+  t('it is honest that it is not a WAF',
+    /This is not that/.test(guard) && /Vercel's firewall/.test(guard),
+    'a guard described as something it is not is worse than no guard');
+  t('there is a GLOBAL per-IP budget, not just per-endpoint limits',
+    /"global:" \+ clientIp\(req\)/.test(guard),
+    'one caller could sit under forty separate ceilings at once and trip none');
+  t('and it fails open when the database is down',
+    /fail open/.test(guard),
+    'a limiter outage must not become a platform outage');
+
+  const G = require('./build/api/_guard.js');
+  const probes = [
+    ['path traversal', '/api/x?f=../../etc/passwd'],
+    ['path traversal', '/api/x?f=..%2f..%2fetc'],
+    ['null byte', '/api/x?f=a%00b'],
+    ['sql comment', "/api/x?id='--"],
+    ['sql tautology', "/api/x?id=' or '1'='1"],
+    ['script tag', '/api/x?q=<script>alert(1)</script>'],
+    ['template injection', '/api/x?q=${process.env}'],
+  ];
+  for (const [name, url] of probes) {
+    t(`a ${name} probe is recognised`, G.probeSignature({ url, headers: {} }) === name,
+      `${url} -> ${G.probeSignature({ url, headers: {} })}`);
+  }
+  t('a probe in the Referer is caught too',
+    G.probeSignature({ url: '/api/x', headers: { referer: "http://e.test/?a=' or '1'='1" } }) !== null);
+
+  /* FALSE POSITIVES ARE THE REASON GUARDS GET SWITCHED OFF. A game concept is
+     free text and must never be mistaken for an attack. */
+  for (const ok of [
+    '/api/forge-game',
+    '/api/arcade?q=space%20pirates',
+    '/api/game-html?id=g-abc123',
+    "/api/x?q=Tom's%20adventure",
+    '/api/x?q=maths:%202%20%3C%203',
+  ]) {
+    t(`a legitimate request is not blocked: ${ok.slice(0, 38)}`,
+      G.probeSignature({ url: ok, headers: {} }) === null,
+      String(G.probeSignature({ url: ok, headers: {} })));
+  }
+  t('the signature list is deliberately short',
+    (guard.match(/\["[a-z ]+", \//g) || []).length <= 10,
+    'a long list of clever patterns is a long list of false positives');
+
+  /* It must actually be wired in, not merely written. */
+  const wired = fs.readdirSync(path.join(ROOT, 'api'))
+    .filter((f) => f.endsWith('.ts') && !f.startsWith('_'))
+    .filter((f) => /await abusive\(/.test(fs.readFileSync(path.join(ROOT, 'api', f), 'utf8')));
+  t(`it is wired into the public handlers (${wired.length})`, wired.length >= 35);
+  t('but NOT into /api/health, which must always answer',
+    !/abusive\(/.test(fs.readFileSync(path.join(ROOT, 'api/health.ts'), 'utf8')),
+    'the endpoint used to diagnose an outage cannot be rate limited during one');
+  t('nor into the Stripe webhook, which is signature-bound and one caller',
+    !/abusive\(/.test(fs.readFileSync(path.join(ROOT, 'api/stripe-webhook.ts'), 'utf8')),
+    'limiting Stripe would drop settlements for payments already taken');
+}
+
 console.log(`\n  ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();

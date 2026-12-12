@@ -12,7 +12,7 @@
 import { getDb, ensurePayoutSchema, listPayoutRequests, decidePayoutRequest, releaseReservation, settleReservation,
   ensurePayoutDestinationSchema, getPayoutDestinationForRelease } from "./_ledger";
 import { decryptSecret } from "./_secrets";
-import { tooManyBadKeys, adminKey, safeEqual } from "./_guard";
+import { tooManyBadKeys, adminKey, safeEqual, abusive } from "./_guard";
 import { failing } from "./_observe";
 
 const DECISIONS = ["approved", "rejected", "paid"] as const;
@@ -33,6 +33,7 @@ export default async function handler(req: any, res: any) {
   }
 
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   if (!sql) return res.status(503).json({ error: "DATABASE_URL missing", mode: "no_db" });
 
   try {

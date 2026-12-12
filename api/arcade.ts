@@ -6,12 +6,14 @@
  */
 import { getDb, ensureGameSchema, listApprovedGames } from "./_ledger";
 import { failing } from "./_observe";
+import { abusive } from "./_guard";
 
 export default async function handler(req: any, res: any) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   if (req.method !== "GET") return res.status(405).json({ error: "GET only" });
 
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   if (!sql) return res.status(200).json({ games: [], mode: "no_db", note: "Arcade comes online when the database is connected." });
 
   try {

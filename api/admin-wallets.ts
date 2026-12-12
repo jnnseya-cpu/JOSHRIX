@@ -10,7 +10,7 @@
  * ONLY route to free AI credit on this platform; everyone else pays.
  */
 import { getDb, ensureGameSchema, listWallets, creditWallet, getWallet, setWalletPlan, setWalletCategory, findWalletsByIdentity } from "./_ledger";
-import { tooManyBadKeys, adminKey, safeEqual } from "./_guard";
+import { tooManyBadKeys, adminKey, safeEqual, abusive } from "./_guard";
 import { notify } from "./_notify";
 import { PLANS, ASSIGNABLE_WALLET_CATEGORIES } from "../shared/payments";
 import { failing } from "./_observe";
@@ -33,6 +33,7 @@ export default async function handler(req: any, res: any) {
   }
 
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   if (!sql) return res.status(503).json({ error: "DATABASE_URL missing", mode: "no_db" });
 
   try {

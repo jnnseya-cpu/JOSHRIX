@@ -22,9 +22,9 @@ import {
   getDb, ensurePayoutDestinationSchema, savePayoutDestination, listPayoutDestinations,
   deletePayoutDestination, walletOwnerUid,
 } from "./_ledger";
-import { callerIdentity } from "./_auth";
+import { callerIdentity, staleAuth } from "./_auth";
 import { encryptSecret, maskTail, payoutSecretConfigured } from "./_secrets";
-import { clientIp, rateLimit, tooMany, recordSecurityEvent } from "./_guard";
+import { clientIp, rateLimit, tooMany, recordSecurityEvent, abusive } from "./_guard";
 import { failing } from "./_observe";
 
 const RAILS = Object.keys(PAYOUT.rails);
@@ -40,6 +40,7 @@ export default async function handler(req: any, res: any) {
   if (req.method === "OPTIONS") return res.status(204).end();
 
   const sql = getDb();
+  if (await abusive(sql, req, res)) return;
   if (!sql) return res.status(503).json({ error: "The ledger is not reachable." });
 
   const body = (req.body ?? {}) as Record<string, any>;
@@ -54,6 +55,16 @@ export default async function handler(req: any, res: any) {
     const ownerUid = await walletOwnerUid(sql, walletId);
     if (ownerUid) {
       const caller = await callerIdentity(req);
+      /* STEP-UP. Money leaving, or the account it leaves to, is exactly where a
+         stolen session is cashed in — and a stolen session carries a perfectly
+         valid token that refreshes itself. staleAuth checks auth_time, the one
+         claim a refresh does not move. Not MFA; what can be enforced without it. */
+      if (caller) {
+        /* Only once there IS a caller: the endpoint's own "no token" answer
+           carries a machine-readable code the client depends on. */
+        const stale = staleAuth(caller);
+        if (stale) return res.status(stale.status).json({ error: stale.error, code: "reauth_required" });
+      }
       if (!caller || caller.uid !== ownerUid) {
         return res.status(401).json({ error: "Sign in to manage your payout destinations.", code: "auth_required" });
       }
