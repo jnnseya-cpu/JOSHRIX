@@ -14,6 +14,7 @@ import { generateGrowthCopy, acuChargeForUsage, GROWTH_HOLD, GROWTH_MIN_CHARGE }
 import { getDb, ensureGameSchema, debitWallet, creditWallet, getGame, listGamesByWallet } from "./_ledger";
 import { clientIp, rateLimit, tooMany, forgeDisabled, ledgerRequired } from "./_guard";
 import { failing } from "./_observe";
+import { walletAccessDenied } from "./_auth";
 
 export const GROWTH_TOOLS = [
   "social_posts", "game_advert", "email_campaign", "landing_page",
@@ -39,6 +40,14 @@ export default async function handler(req: any, res: any) {
   }
 
   const sql = getDb();
+  /* OWNERSHIP BEFORE ANYTHING ELSE. A wallet id is not a credential: it travels
+     in query strings and logs, and every response here allows any origin. If
+     this wallet is bound to a signed-in account, the caller must prove they are
+     that account. See walletAccessDenied in api/_auth.ts. */
+  {
+    const denied = await walletAccessDenied(sql, req, String(walletId ?? ""));
+    if (denied) return res.status(denied.status).json({ error: denied.error });
+  }
   if (!sql) return res.status(503).json({ error: "Growth tools need the platform database — unavailable right now." });
 
   const rl = await rateLimit(sql, "growth:" + clientIp(req), 40, 3600);

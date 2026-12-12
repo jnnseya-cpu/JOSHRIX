@@ -26,7 +26,7 @@
  * fail while the database is perfectly healthy.
  */
 import { getDb, ensureBriefSchema, saveGrowthBrief, archiveGrowthBrief, effectiveBriefCandidates, listGrowthBriefs } from "./_ledger";
-import { tooManyBadKeys, adminKey } from "./_guard";
+import { tooManyBadKeys, adminKey, safeEqual } from "./_guard";
 import {
   GrowthBriefSchema, BriefChannels, ENABLED_BRIEF_CHANNELS, briefRuntimeFailures,
   pickEffectiveBrief, INSTALL, INSTALLED_LOCALES,
@@ -42,7 +42,7 @@ function authorised(req: any): boolean {
   const key = adminKey();
   if (key && req.headers?.["x-admin-key"] === key) return true;
   const cron = process.env.CRON_SECRET;
-  if (cron && req.headers?.["authorization"] === `Bearer ${cron}`) return true;
+  if (cron && safeEqual(String(req.headers?.["authorization"] ?? ""), `Bearer ${cron}`)) return true;
   return false;
 }
 

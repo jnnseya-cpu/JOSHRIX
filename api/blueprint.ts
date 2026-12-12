@@ -10,6 +10,7 @@ import { generateBlueprint, acuChargeForUsage, BLUEPRINT_ACU_CHARGE, BLUEPRINT_M
 import { clientIp, rateLimit, tooMany, forgeDisabled, ledgerRequired } from "./_guard";
 import { getDb, ensureGameSchema, debitWallet, creditWallet } from "./_ledger";
 import { failing } from "./_observe";
+import { walletAccessDenied } from "./_auth";
 
 export default async function handler(req: any, res: any) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -29,6 +30,24 @@ export default async function handler(req: any, res: any) {
   }
 
   const { prompt, type, platform, scope, language, walletId } = (req.body ?? {}) as Record<string, string>;
+
+  /* OWNERSHIP BEFORE ANY SPEND. A wallet id is not a credential: it travels in
+     query strings and logs, and every response here allows any origin. If this
+     wallet is bound to a signed-in account, the caller must prove they are that
+     account. See walletAccessDenied in api/_auth.ts. */
+  {
+    const denied = await walletAccessDenied(_sql, req, String(walletId ?? ""));
+    if (denied) return res.status(denied.status).json({ error: denied.error });
+  }
+
+  /* OWNERSHIP BEFORE ANY SPEND. A wallet id is not a credential: it travels in
+     query strings and logs, and every response here allows any origin. If this
+     wallet is bound to a signed-in account, the caller must prove they are that
+     account. See walletAccessDenied in api/_auth.ts. */
+  {
+    const denied = await walletAccessDenied(_sql, req, String(walletId ?? ""));
+    if (denied) return res.status(denied.status).json({ error: denied.error });
+  }
   if (!prompt || typeof prompt !== "string" || prompt.length < 4) {
     return res.status(400).json({ error: "Body must include a game description in `prompt`." });
   }

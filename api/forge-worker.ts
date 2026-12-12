@@ -49,7 +49,7 @@ import {
   ensureForgeJobSchema, claimForgeJob, runForgeJobSlice, getForgeJob,
 } from "./_forgejobs";
 import { FORGE_MAX_SECONDS } from "./_gateway";
-import { clientIp, rateLimit, tooMany, forgeDisabled, ledgerRequired } from "./_guard";
+import { clientIp, rateLimit, tooMany, forgeDisabled, ledgerRequired, safeEqual } from "./_guard";
 import { failing } from "./_observe";
 
 /** Leave room after the slice to write state and reply — the same discipline as
@@ -76,7 +76,7 @@ export default async function handler(req: any, res: any) {
 
   const cron = process.env.CRON_SECRET;
   const modKey = process.env.MODERATION_KEY;
-  const byCron = !!cron && String(req.headers?.["authorization"] ?? "") === `Bearer ${cron}`;
+  const byCron = !!cron && safeEqual(String(req.headers?.["authorization"] ?? ""), `Bearer ${cron}`);
   const byOperator = !!modKey && String(req.headers?.["x-moderation-key"] ?? "") === modKey;
 
   const ticket = String(req.body?.ticket ?? req.query?.ticket ?? "");

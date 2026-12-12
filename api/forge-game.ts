@@ -35,6 +35,7 @@ import { recordSecurityEvent } from "./_guard";
 import { scanConcept, sanitiseConcept } from "./_security";
 import { clientIp, rateLimit, tooMany, forgeDisabled, ledgerRequired } from "./_guard";
 import { failing } from "./_observe";
+import { walletAccessDenied } from "./_auth";
 
 /**
  * The most a creator may paste. The BUILD prompt is capped separately and much
@@ -61,6 +62,14 @@ export default async function handler(req: any, res: any) {
     return res.status(400).json({ error: `Prompt too long (max ${MAX_PROMPT_CHARS.toLocaleString("en-GB")} chars).` });
   }
   const sql = getDb();
+  /* OWNERSHIP BEFORE ANYTHING ELSE. A wallet id is not a credential: it travels
+     in query strings and logs, and every response here allows any origin. If
+     this wallet is bound to a signed-in account, the caller must prove they are
+     that account. See walletAccessDenied in api/_auth.ts. */
+  {
+    const denied = await walletAccessDenied(sql, req, String(walletId ?? ""));
+    if (denied) return res.status(denied.status).json({ error: denied.error });
+  }
   const _noLedger = ledgerRequired(sql);
   if (_noLedger) return res.status(503).json({ error: _noLedger, mode: "no_ledger" });
   const paused = forgeDisabled();

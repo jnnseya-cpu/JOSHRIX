@@ -260,6 +260,81 @@ console.log('\nTHE AUTOMATION THAT LOOKS WHEN NOBODY IS LOOKING');
     'a watchdog that dies on the first problem tells you about one when three are wrong');
 }
 
+
+console.log('\nA WALLET ID IS NOT A CREDENTIAL — ownership is proven, 12 Dec 2026');
+{
+  /* THE HOLE. /api/forge-game took walletId from the body, confirmed the wallet
+     existed and had balance, and SPENT FROM IT. Nothing proved the caller owned
+     it. Anyone who learned a wallet id could burn that person's ACUs, read
+     their unpublished games, or read their campaign figures — and wallet ids
+     travel in query strings (?w=, ?walletId=), so they reach browser history,
+     Referer headers, screenshots and server logs, while every response here
+     sends Access-Control-Allow-Origin: *.
+     The binding already existed and was simply never enforced. */
+  const auth = fs.readFileSync(path.join(ROOT, 'api/_auth.ts'), 'utf8');
+  t('there is one place that decides wallet access',
+    /export async function walletAccessDenied/.test(auth));
+  t('a wallet bound to an account requires a verified token for THAT account',
+    /caller\.uid !== bound/.test(auth) && /callerIdentity\(req\)/.test(auth));
+  t('a failed ownership lookup denies rather than allows',
+    /return \{ status: 503/.test(auth),
+    'if the wallets table cannot be read, nothing can be authorised against it');
+  t('and it does not tell a stranger whose wallet it is',
+    /belongs to a different account/.test(auth) && !/owned by [^"]*@/.test(auth));
+
+  /* Every endpoint that SPENDS or reveals private data must consult it. */
+  for (const f of ['forge-game', 'forge-enhance', 'blueprint', 'growth',
+                   'my-games', 'growth-analytics', 'forge-refund']) {
+    const src = fs.readFileSync(path.join(ROOT, `api/${f}.ts`), 'utf8');
+    t(`${f} proves wallet ownership before acting`,
+      /walletAccessDenied\(/.test(src),
+      'this endpoint spends a creator\'s ACUs or reads their private data');
+  }
+
+  /* The guard has to run BEFORE the money moves, not after. */
+  const fg = fs.readFileSync(path.join(ROOT, 'api/forge-game.ts'), 'utf8');
+  t('the check comes before the balance is read',
+    fg.indexOf('walletAccessDenied(') < fg.indexOf('getWallet('),
+    'an ownership check after the spend is not a check');
+
+  /* An anonymous Studio wallet keeps working — breaking those would lock real
+     creators out of their own unfinished work. */
+  t('an unbound wallet is still allowed, deliberately and in writing',
+    /if \(!bound\) return null;/.test(auth) && /anonymous Studio wallet/.test(auth));
+}
+
+console.log('\nCREDENTIALS ARE COMPARED IN CONSTANT TIME');
+{
+  const guard = fs.readFileSync(path.join(ROOT, 'api/_guard.ts'), 'utf8');
+  t('there is a constant-time compare', /export function safeEqual/.test(guard)
+    && /timingSafeEqual/.test(guard));
+  t('it compares length separately, since timingSafeEqual throws on a mismatch',
+    /A\.length !== B\.length/.test(guard));
+  t('isAdmin uses it rather than ===', /safeEqual\(sent, key\)/.test(guard));
+
+  const G = require('./build/api/_guard.js');
+  t('it accepts an exact match', G.safeEqual('a-long-admin-key', 'a-long-admin-key') === true);
+  t('it rejects a near miss', G.safeEqual('a-long-admin-key', 'a-long-admin-keY') === false);
+  t('it rejects a different length without throwing', G.safeEqual('short', 'much-longer-value') === false);
+  t('and it rejects empty against empty-ish safely', G.safeEqual('', 'x') === false);
+
+  /* Guessing is bounded by the limiter as well as by the compare. */
+  t('bad admin keys are still counted and limited',
+    /tooManyBadKeys/.test(fs.readFileSync(path.join(ROOT, 'api/moderation.ts'), 'utf8')));
+}
+
+console.log('\nNO MONEY OR PRIVATE-DATA ENDPOINT IS UNLIMITED');
+{
+  /* An endpoint with no limit is an enumeration tool and a bill. */
+  for (const f of ['my-games', 'forge-result', 'forge-refund', 'games', 'game-html',
+                   'forge-game', 'listing', 'payout-destination', 'topup', 'checkout']) {
+    const p = path.join(ROOT, `api/${f}.ts`);
+    if (!fs.existsSync(p)) continue;
+    const src = fs.readFileSync(p, 'utf8');
+    t(`${f} is rate limited`, /rateLimit\(|tooManyBadKeys/.test(src));
+  }
+}
+
 console.log(`\n  ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();

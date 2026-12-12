@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 /** Shared request-hardening helpers. */
 
 const ALLOWED_ORIGINS = new Set([
@@ -214,6 +215,26 @@ export async function recordSecurityEvent(
  * a credential whose security depends on an invisible trailing space is not a
  * credential.
  */
+/**
+ * CONSTANT-TIME CREDENTIAL COMPARISON.
+ *
+ * `sent === key` returns as soon as two bytes differ, so the time it takes to
+ * answer leaks how much of a guess was right. Over the public internet the
+ * noise usually swamps that signal, which is why this is a low finding and not
+ * an open door — but it costs one function to remove, and `tooManyBadKeys`
+ * already limits how many guesses an attacker gets, so the two together make
+ * the whole class uninteresting.
+ *
+ * Lengths are compared first and separately: timingSafeEqual throws on buffers
+ * of different length, and a length difference is not a secret worth hiding.
+ */
+export function safeEqual(a: string, b: string): boolean {
+  const A = Buffer.from(a, "utf8");
+  const B = Buffer.from(b, "utf8");
+  if (A.length !== B.length) return false;
+  try { return timingSafeEqual(A, B); } catch { return false; }
+}
+
 export function adminKey(): string | null {
   const k = (process.env.MODERATION_KEY ?? "").trim();
   return k || null;
@@ -231,5 +252,5 @@ export function isAdmin(req: any): boolean {
   const key = adminKey();
   if (!key) return false;
   const sent = String(req?.headers?.["x-admin-key"] ?? req?.headers?.["x-moderation-key"] ?? "").trim();
-  return sent.length > 0 && sent === key;
+  return sent.length > 0 && safeEqual(sent, key);
 }

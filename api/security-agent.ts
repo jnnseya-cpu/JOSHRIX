@@ -18,7 +18,7 @@
  */
 import { getDb, failureSummary } from "./_ledger";
 import { notify } from "./_notify";
-import { recordSecurityEvent, adminKey } from "./_guard";
+import { recordSecurityEvent, adminKey, safeEqual } from "./_guard";
 
 type Finding = {
   severity: "critical" | "high" | "medium" | "low";
@@ -39,8 +39,8 @@ export default async function handler(req: any, res: any) {
      closed when neither secret is configured. */
   const key = adminKey();
   const cron = process.env.CRON_SECRET;
-  const byOperator = !!key && String(req.headers["x-moderation-key"] ?? "").trim() === key;
-  const byCron = !!cron && String(req.headers["authorization"] ?? "") === `Bearer ${cron}`;
+  const byOperator = !!key && safeEqual(String(req.headers["x-moderation-key"] ?? "").trim(), key);
+  const byCron = !!cron && safeEqual(String(req.headers["authorization"] ?? ""), `Bearer ${cron}`);
   if (!key && !cron) {
     return res.status(503).json({ error: "Security review unavailable — set MODERATION_KEY (operator) or CRON_SECRET (scheduled run)." });
   }

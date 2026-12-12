@@ -5,6 +5,8 @@
  */
 import { getDb, ensureGameSchema, listGamesByWallet } from "./_ledger";
 import { failing } from "./_observe";
+import { walletAccessDenied } from "./_auth";
+import { rateLimit, tooMany, clientIp } from "./_guard";
 
 export default async function handler(req: any, res: any) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -18,6 +20,21 @@ export default async function handler(req: any, res: any) {
   if (!/^w-[a-z0-9]{6,40}$/.test(walletId)) return res.status(400).json({ error: "Invalid walletId" });
 
   const sql = getDb();
+  /* A limit where there was none. Found by audit 12 Dec 2026: this endpoint
+     reads or moves something that belongs to a person, and an unlimited
+     endpoint is an enumeration tool and a bill. */
+  if (sql) {
+    const _rl = await rateLimit(sql, "mygames:" + clientIp(req), 120, 3600);
+    if (!_rl.ok) return tooMany(res, _rl.retryAfter, "game list requests");
+  }
+  /* OWNERSHIP BEFORE ANYTHING ELSE. A wallet id is not a credential: it travels
+     in query strings and logs, and every response here allows any origin. If
+     this wallet is bound to a signed-in account, the caller must prove they are
+     that account. See walletAccessDenied in api/_auth.ts. */
+  {
+    const denied = await walletAccessDenied(sql, req, String(walletId ?? ""));
+    if (denied) return res.status(denied.status).json({ error: denied.error });
+  }
   if (!sql) return res.status(200).json({ games: [], mode: "no_db" });
 
   try {

@@ -253,6 +253,53 @@ try {
       `arcade has ${(after.body?.games ?? []).length} game(s)`);
   }
 
+  console.log("\n4b. ANOTHER PERSON'S WALLET CANNOT BE SPENT");
+  {
+    /* THE ATTACK, run for real. Before 12 Dec 2026 /api/forge-game took
+       walletId from the body and spent from it with nothing proving the caller
+       owned it — so knowing a wallet id was enough to burn someone's ACUs.
+       Wallet ids travel in query strings, so they are not secret.
+       Here the victim's wallet is BOUND to a Firebase account, and the attacker
+       presents no token at all. */
+    const VICTIM = "w-victim" + Date.now().toString(36).slice(-6);
+    await sql`INSERT INTO wallets (id, balance, firebase_uid) VALUES (${VICTIM}, 5000, ${"uid-of-the-real-owner"})`;
+    const before = Number((await led.getWallet(sql, VICTIM)).balance);
+
+    const forge = await handlerOf("./build/api/forge-game.js");
+    const stolen = await call(forge, {
+      method: "POST", headers: {}, query: {},
+      body: { prompt: "A game paid for with somebody else's money.", walletId: VICTIM, title: "Theft" },
+    });
+    t("forging against a bound wallet with no token is REFUSED",
+      stolen.code === 401 || stolen.code === 403,
+      `HTTP ${stolen.code} ${JSON.stringify(stolen.body).slice(0, 140)}`);
+    t("and the refusal does not reveal whose wallet it is",
+      !JSON.stringify(stolen.body).includes("uid-of-the-real-owner"),
+      JSON.stringify(stolen.body).slice(0, 140));
+
+    const after = Number((await led.getWallet(sql, VICTIM)).balance);
+    t("THE VICTIM'S BALANCE DID NOT MOVE", after === before, `${before} -> ${after}`);
+
+    /* Their private data is closed too. */
+    const mine = await handlerOf("./build/api/my-games.js");
+    const peek = await call(mine, { method: "POST", headers: {}, query: {}, body: { walletId: VICTIM } });
+    t("their game list is not readable either", peek.code === 401 || peek.code === 403, `HTTP ${peek.code}`);
+
+    const analytics = await handlerOf("./build/api/growth-analytics.js");
+    const spy = await call(analytics, { method: "GET", headers: {}, query: { w: VICTIM } });
+    t("nor their campaign figures", spy.code === 401 || spy.code === 403, `HTTP ${spy.code}`);
+
+    /* And the wallet the test has been using all along is UNBOUND, so the
+       anonymous Studio flow is untouched — that is the compatibility promise. */
+    const stillWorks = await call(forge, {
+      method: "POST", headers: {}, query: {},
+      body: { prompt: "An ordinary anonymous forge, which must still work.", walletId: WALLET, title: "Anon" },
+    });
+    t("an unbound Studio wallet still forges without a token",
+      stillWorks.code === 202 || stillWorks.code === 200,
+      `HTTP ${stillWorks.code} ${JSON.stringify(stillWorks.body).slice(0, 120)}`);
+  }
+
   console.log("\n5. THE MONEY ADDS UP AT THE END");
   {
     const w = await led.getWallet(sql, WALLET);

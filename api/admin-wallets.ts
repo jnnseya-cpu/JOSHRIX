@@ -10,7 +10,7 @@
  * ONLY route to free AI credit on this platform; everyone else pays.
  */
 import { getDb, ensureGameSchema, listWallets, creditWallet, getWallet, setWalletPlan, setWalletCategory, findWalletsByIdentity } from "./_ledger";
-import { tooManyBadKeys, adminKey } from "./_guard";
+import { tooManyBadKeys, adminKey, safeEqual } from "./_guard";
 import { notify } from "./_notify";
 import { PLANS, ASSIGNABLE_WALLET_CATEGORIES } from "../shared/payments";
 import { failing } from "./_observe";
@@ -25,7 +25,7 @@ export default async function handler(req: any, res: any) {
 
   const key = adminKey();
   if (!key) return res.status(503).json({ error: "MODERATION_KEY not configured" });
-  if (String(req.headers?.["x-admin-key"] ?? "").trim() !== key) {
+  if (!safeEqual(String(req.headers?.["x-admin-key"] ?? "").trim(), key)) {
     // count the failure before refusing, so the only credential on the
     // platform cannot be guessed at network speed
     if (await tooManyBadKeys(getDb(), req, res)) return;

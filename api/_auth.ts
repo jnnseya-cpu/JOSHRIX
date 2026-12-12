@@ -113,3 +113,61 @@ export async function callerIdentity(req: any): Promise<VerifiedUser | null> {
   const token = bearerToken(req);
   return token ? verifyIdToken(token) : null;
 }
+
+/**
+ * IS THIS CALLER ALLOWED TO ACT ON THIS WALLET?
+ *
+ * Found by audit on 12 Dec 2026. A wallet id was effectively a bearer
+ * credential: `/api/forge-game` and friends took `walletId` from the request
+ * body, confirmed the wallet existed and had balance, and then SPENT FROM IT —
+ * with nothing proving the caller owned it. Anyone who learned a wallet id
+ * could burn that person's ACUs, read their unpublished games, or see their
+ * campaign figures.
+ *
+ * Wallet ids are not secret enough to carry that weight. They travel in query
+ * strings (`?w=`, `?walletId=`), which end up in browser history, `Referer`
+ * headers, screenshots and server logs; and every response on this platform
+ * sends `Access-Control-Allow-Origin: *`, so any website could make those reads
+ * once it had one.
+ *
+ * The binding already existed and was simply not enforced: `wallets.firebase_uid`
+ * is set when a signed-in person claims their wallet. So the rule is:
+ *
+ *   A wallet that is BOUND to a Firebase account may only be acted on by a
+ *   caller presenting a verified ID token for that same account.
+ *
+ * A wallet with no `firebase_uid` is an anonymous Studio wallet that predates a
+ * sign-in; it keeps working exactly as before, because breaking those would log
+ * real creators out of their own work. Those wallets hold no purchased balance
+ * worth stealing until they are claimed, and claiming binds them.
+ *
+ * Returns null when the call may proceed, or a {status, error} to return.
+ */
+export async function walletAccessDenied(
+  sql: any, req: any, walletId: string,
+): Promise<{ status: number; error: string } | null> {
+  if (!sql || !walletId) return null;
+  let bound: string | null = null;
+  try {
+    const rows = (await sql`SELECT firebase_uid FROM wallets WHERE id = ${walletId}`) as Array<{ firebase_uid: string | null }>;
+    if (!rows.length) return null;                 // unknown wallet: the caller's own 401/404 is the better answer
+    bound = rows[0].firebase_uid ?? null;
+  } catch {
+    /* A failed lookup must not become an open door. If the wallets table cannot
+       be read, nothing can be authorised against it. */
+    return { status: 503, error: "Wallet ownership could not be verified right now. Try again shortly." };
+  }
+  if (!bound) return null;                         // anonymous wallet, unchanged behaviour
+
+  const caller = await callerIdentity(req);
+  if (!caller) {
+    return { status: 401, error: "This wallet belongs to a signed-in account. Sign in and retry — the app sends your session automatically." };
+  }
+  if (caller.uid !== bound) {
+    /* Deliberately the same wording as the unauthenticated case: telling a
+       stranger that the wallet exists and belongs to someone else is a fact
+       they should not be given. */
+    return { status: 403, error: "That wallet belongs to a different account." };
+  }
+  return null;
+}

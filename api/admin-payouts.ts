@@ -12,7 +12,7 @@
 import { getDb, ensurePayoutSchema, listPayoutRequests, decidePayoutRequest, releaseReservation, settleReservation,
   ensurePayoutDestinationSchema, getPayoutDestinationForRelease } from "./_ledger";
 import { decryptSecret } from "./_secrets";
-import { tooManyBadKeys, adminKey } from "./_guard";
+import { tooManyBadKeys, adminKey, safeEqual } from "./_guard";
 import { failing } from "./_observe";
 
 const DECISIONS = ["approved", "rejected", "paid"] as const;
@@ -25,7 +25,7 @@ export default async function handler(req: any, res: any) {
 
   const key = adminKey();
   if (!key) return res.status(503).json({ error: "MODERATION_KEY not configured" });
-  if (String(req.headers?.["x-admin-key"] ?? "").trim() !== key) {
+  if (!safeEqual(String(req.headers?.["x-admin-key"] ?? "").trim(), key)) {
     // count the failure before refusing, so the only credential on the
     // platform cannot be guessed at network speed
     if (await tooManyBadKeys(getDb(), req, res)) return;

@@ -15,6 +15,7 @@ import { clientIp, rateLimit, tooMany, forgeDisabled, ledgerRequired } from "./_
 import { enhanceGameHtml, looksPlayable, acuChargeForUsage, ENHANCE_HOLD, FORGE_MIN_CHARGE } from "./_gateway";
 import { getDb, ensureGameSchema, debitWallet, creditWallet, recordForgeCharge, acceptForgeCharge } from "./_ledger";
 import { failing } from "./_observe";
+import { walletAccessDenied } from "./_auth";
 
 export default async function handler(req: any, res: any) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -34,6 +35,24 @@ export default async function handler(req: any, res: any) {
   }
 
   const { html, walletId, notes, language, baseForgeId } = (req.body ?? {}) as Record<string, string>;
+
+  /* OWNERSHIP BEFORE ANY SPEND. A wallet id is not a credential: it travels in
+     query strings and logs, and every response here allows any origin. If this
+     wallet is bound to a signed-in account, the caller must prove they are that
+     account. See walletAccessDenied in api/_auth.ts. */
+  {
+    const denied = await walletAccessDenied(_sql, req, String(walletId ?? ""));
+    if (denied) return res.status(denied.status).json({ error: denied.error });
+  }
+
+  /* OWNERSHIP BEFORE ANY SPEND. A wallet id is not a credential: it travels in
+     query strings and logs, and every response here allows any origin. If this
+     wallet is bound to a signed-in account, the caller must prove they are that
+     account. See walletAccessDenied in api/_auth.ts. */
+  {
+    const denied = await walletAccessDenied(_sql, req, String(walletId ?? ""));
+    if (denied) return res.status(denied.status).json({ error: denied.error });
+  }
   if (!html || typeof html !== "string" || !looksPlayable(html)) {
     return res.status(400).json({ error: "Body must include the current game `html` (a real 2D canvas or 3D WebGL build)." });
   }

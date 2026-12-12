@@ -19,12 +19,20 @@
  */
 import { getDb, ensureGameSchema, getGame, bumpPlays, hasEntitlement } from "./_ledger";
 import { failing } from "./_observe";
+import { rateLimit, tooMany, clientIp } from "./_guard";
 
 export default async function handler(req: any, res: any) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   if (req.method !== "GET") return res.status(405).json({ error: "GET only" });
 
   const sql = getDb();
+  /* A limit where there was none. Found by audit 12 Dec 2026: this endpoint
+     reads or moves something that belongs to a person, and an unlimited
+     endpoint is an enumeration tool and a bill. */
+  if (sql) {
+    const _rl = await rateLimit(sql, "gamehtml:" + clientIp(req), 600, 3600);
+    if (!_rl.ok) return tooMany(res, _rl.retryAfter, "game loads");
+  }
   if (!sql) return res.status(503).json({ error: "Game hosting is not configured yet (DATABASE_URL missing).", mode: "no_db" });
 
   const id = String(req.query?.id ?? "");
