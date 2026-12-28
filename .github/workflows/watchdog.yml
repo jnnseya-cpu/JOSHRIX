@@ -75,7 +75,7 @@ jobs:
 
       - name: Open or update the issue
         if: steps.collect.outputs.findings != ''
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           FINDINGS: ${{ steps.collect.outputs.findings }}
         with:
@@ -103,7 +103,7 @@ jobs:
 
       - name: Close the issue when everything passes
         if: steps.collect.outputs.findings == ''
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const { data: open } = await github.rest.issues.listForRepo({
