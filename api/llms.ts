@@ -64,6 +64,10 @@ Data controller: ${LEGAL.controller}, registered with the UK ${LEGAL.regulator} 
 - Publishing to the public arcade is gated on human review. Private playtesting before that is unlimited and free.
 - Every build is attempted across three independent AI providers, and is rejected server-side if it does not parse, does not draw, or contains no game loop.
 - Payout rails include mobile money as well as card and bank transfer.
+- Every hosted game runs under a Content-Security-Policy that permits scripts only from this platform and network connections only back to it, so a generated game cannot load outside code, send data to a third party, or embed another site.
+- The 3D engine is served from this platform, not a public CDN, so a game's engine cannot be swapped underneath it.
+- Credit belongs to the signed-in account rather than the browser, is checked against that account on every spend, and moving money out requires a recent sign-in.
+- Operated from the United Kingdom by a data controller registered with the Information Commissioner's Office under ${LEGAL.icoRegistration}.
 
 ## What it does NOT do
 

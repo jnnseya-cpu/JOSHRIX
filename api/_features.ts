@@ -278,6 +278,72 @@ export const FEATURES: Feature[] = [
     href: "/how-it-works",
   },
   {
+    id: "sandboxed-games",
+    name: "A game you publish cannot reach the outside internet",
+    group: "Trust",
+    keywords: [
+      "is AI generated game code safe to host",
+      "can a generated game steal player data",
+      "sandboxed browser game hosting",
+    ],
+    proof: [
+      "Every hosted game is served under a Content-Security-Policy that allows scripts only from this platform and network connections only back to it.",
+      "That policy forbids loading code from any outside host, sending data to one, embedding another site, or submitting a form anywhere.",
+      "The 3D engine is served from this platform rather than a public CDN, so a game's engine cannot be swapped underneath it.",
+      "The policy is enforced by the browser on every play, not by a review that happened once.",
+    ],
+    usp: {
+      edge: "A game here is boxed in by the browser itself: the code an AI wrote cannot load anything from outside, cannot send anything out, and cannot embed another site — so even a build that slipped past every check has nowhere to send what it sees.",
+      objection: "An AI wrote this code and I am about to put it in front of my players. What if it does something I did not ask for?",
+      insteadOf: "Hosting generated code on a plain static host, where a single injected line can reach any address on the internet and nobody would see it.",
+    },
+    href: "/how-it-works",
+  },
+  {
+    id: "account-bound-balance",
+    name: "Your balance belongs to your account, not your browser",
+    group: "Trust",
+    keywords: [
+      "is my AI credit safe",
+      "game platform account security",
+      "what happens to my credit if I change device",
+    ],
+    proof: [
+      "Credit is tied to the signed-in account, so it follows you to a new browser, phone or laptop.",
+      "Every action that spends credit checks the account it belongs to before anything is spent.",
+      "Moving money out requires a recent sign-in, not merely an open session, so a session left behind on a shared machine is not enough.",
+      "Each payment credits a wallet exactly once, enforced in the database rather than by retry logic.",
+    ],
+    usp: {
+      edge: "Credit is bound to your account and checked on every spend, and taking money out needs a fresh sign-in — so a forgotten session on a shared laptop is not a way into your balance.",
+      objection: "If I top up, what stops someone else spending it, or me losing it when I clear my browser?",
+      insteadOf: "Credit held against a browser, which is gone with the cache and belongs to whoever is sitting at the machine.",
+    },
+    href: "/wallet",
+  },
+  {
+    id: "uk-registered",
+    name: "A registered UK data controller, not an anonymous site",
+    group: "Trust",
+    keywords: [
+      "who runs this AI game platform",
+      "GDPR AI game creation platform",
+      "is this site a real company",
+    ],
+    proof: [
+      "Registered with the UK Information Commissioner's Office under number C2089949, on the public register of fee payers.",
+      "Operated from the United Kingdom under UK GDPR and the Data Protection Act 2018.",
+      "The privacy policy names the data controller, the contact route for a data-subject request, and the governing law.",
+      "Card details go directly to the payment provider; this platform never sees or stores a card number.",
+    ],
+    usp: {
+      edge: "There is a named data controller on a public register behind this, and a stated route for access, correction and deletion — which is checkable before you upload a thing.",
+      objection: "This is a new domain. Who actually runs it, and where does my data go?",
+      insteadOf: "Uploading your work to a site whose operator you cannot identify and whose data handling is a page of reassurance with no entry behind it.",
+    },
+    href: "/privacy",
+  },
+  {
     id: "human-moderation",
     name: "A person reviews a game before it goes public",
     group: "Trust",

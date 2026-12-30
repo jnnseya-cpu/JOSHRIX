@@ -3,8 +3,42 @@
 One file, kept current. Read this before asking or answering "what's the state of X" —
 holding this in conversation is what causes the same ground to be covered twice.
 
-Last updated: 2026-11-20 (RESOLVED: the site had been serving 11 September code
-since the deployment broke; joshrix.com now runs current code, health ok)
+Last updated: 2026-11-20 (public copy refreshed: the security posture is now
+sold rather than merely built; see PUBLIC COPY below)
+
+---
+
+## PUBLIC COPY — what was understated, and what now says it
+
+The platform's strongest argument was built and never stated. Three claims were
+true, provable from the repository, and absent from every public surface:
+
+1. **A published game cannot reach the outside internet.** The game CSP allows
+   scripts only from this platform and `connect-src 'self'` — no outside code in,
+   no data out, no embedded site, no form post. Enforced by the browser on every
+   play, not by a one-off review.
+2. **Credit belongs to the account, not the browser**, is checked against that
+   account on every spend, and withdrawal needs a recent sign-in.
+3. **A registered UK data controller** (ICO C2089949) stands behind it, with a
+   stated route for access, correction and deletion.
+
+These went into `api/_features.ts` as features `sandboxed-games`,
+`account-bound-balance` and `uk-registered` — the single source every selling
+surface reads, so `/features`, the blog calendar, `llms.txt` and the newsletter
+all carry them without a second copy of the argument. `how-it-works` gained the
+section they link to ("What Happens To The Code An AI Wrote"), which also states
+plainly that none of it makes any platform unbreakable.
+
+Checked and found NOT stale: 2,601 models / 2,553 sprites / 35 packs match the
+manifest exactly; £0.32 and £0.49 match `BUILD_COST_MINOR`. No vapourware
+language anywhere on the public pages.
+
+The footer copyright year was hardcoded on 32 pages and two days from being
+wrong; `appnav.js` now rolls it forward, with the authored year left as the
+no-script fallback.
+
+Trend Intelligence stays invisible, as required — t47 still asserts no public
+surface mentions it.
 
 ---
 

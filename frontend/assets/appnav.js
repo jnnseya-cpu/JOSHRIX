@@ -197,7 +197,28 @@
    * stays hidden: unreachable is not the same as operational, and guessing in
    * the optimistic direction is the whole defect being fixed.
    */
+  /**
+   * Rolls the footer's copyright year forward.
+   *
+   * The year is written into the markup of every page so it is correct for a
+   * reader with scripting off, and corrected here on the turn of the year so a
+   * thirty-page find-and-replace is not an annual chore that gets forgotten.
+   * Only the year is touched; the rest of the notice is left as authored.
+   */
+  function copyrightYear() {
+    var now = String(new Date().getFullYear());
+    var els = document.querySelectorAll(".foot-base span");
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      if (el.className === "sys") continue;
+      var first = el.firstChild;
+      if (!first || first.nodeType !== 3) continue;
+      first.nodeValue = first.nodeValue.replace(/©\s*20\d\d/, "\u00A9 " + now);
+    }
+  }
+
   function status() {
+    copyrightYear();
     var els = document.querySelectorAll(".foot-base .sys");
     if (!els.length) return;
     for (var i = 0; i < els.length; i++) els[i].hidden = true;
