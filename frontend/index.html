@@ -207,10 +207,11 @@ h1 .fill,h1 .grad,h1 .outline{
   letter-spacing:0}
 .fact p{color:var(--text-2);font-size:.9375rem;line-height:1.6}
 .fact p b{color:var(--text);font-weight:600}
-/* The limitations card is the widest because it is the longest and because it
-   should not read as a footnote. */
+/* Two cards run full width: the longest answers, which should not read as
+   footnotes. The signal colour belongs to the caveat alone — a reassurance
+   printed in the warning colour reads as a warning. */
 .fact-wide{grid-column:1/-1;border-color:var(--line-strong)}
-.fact-wide h3{color:var(--signal)}
+.fact-caveat h3{color:var(--signal)}
 
 /* THE CAST. Six real GLB models out of 2,601, rendered by
    tools/hero-render.mjs through the same three-light rig the game runtime
@@ -577,7 +578,7 @@ footer{position:relative;z-index:2;border-top:1px solid var(--line);background:v
      the catch first is the one who gets believed about everything else. -->
 <section id="facts">
   <div class="sec-tag reveal">Before You Sign Up</div>
-  <h2 class="reveal">The five things <span class="grad">you actually want to know.</span></h2>
+  <h2 class="reveal">The six things <span class="grad">you actually want to know.</span></h2>
   <p class="sec-sub reveal">Plainly, with the numbers, including the ones that are not flattering.</p>
   <div class="facts">
     <article class="fact reveal">
@@ -612,6 +613,19 @@ footer{position:relative;z-index:2;border-top:1px solid var(--line);background:v
         money as well as card and bank.</p>
     </article>
     <article class="fact reveal fact-wide">
+      <h3>An AI wrote the code. Is it safe to publish?</h3>
+      <p class="big">It cannot phone home</p>
+      <p>Every hosted game runs under a policy the browser itself enforces on each play:
+        scripts only from this platform, connections only back to it. The generated code
+        cannot load anything from outside, send data to a third party, embed another site
+        or submit a form anywhere. Before any of that, the build is scanned for outside
+        calls, password fields, code hidden behind <b>eval</b> and miners — and anything
+        that trips the scan is discarded and another provider asked, so it is never stored
+        and never played. <b>None of this makes any platform unbreakable</b>, and we do not
+        claim it does. It means a build that slipped past every check has nowhere to send
+        what it sees.</p>
+    </article>
+    <article class="fact reveal fact-wide fact-caveat">
       <h3>What won't it do?</h3>
       <p>It will not build your open-world RPG, your multiplayer shooter or anything that
         needs a team and a year. It does not export to Unity, Unreal or Godot — the output

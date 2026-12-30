@@ -29,6 +29,15 @@ all carry them without a second copy of the argument. `how-it-works` gained the
 section they link to ("What Happens To The Code An AI Wrote"), which also states
 plainly that none of it makes any platform unbreakable.
 
+The homepage answers it too. "The five things you actually want to know" is now
+six: a full-width card, "An AI wrote the code. Is it safe to publish?" →
+*It cannot phone home*. The signal colour that marked the old wide card moved
+from `.fact-wide h3` to a new `.fact-caveat` class, because a reassurance
+printed in the warning colour reads as a warning; the limitations card keeps it
+and renders exactly as before (verified by computed colour). Full width rather
+than narrow because five narrow cards orphan one on its own row at every column
+count the grid chooses.
+
 Checked and found NOT stale: 2,601 models / 2,553 sprites / 35 packs match the
 manifest exactly; £0.32 and £0.49 match `BUILD_COST_MINOR`. No vapourware
 language anywhere on the public pages.
